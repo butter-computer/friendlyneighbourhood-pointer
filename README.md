@@ -7,10 +7,10 @@
 <p align="center">A tiny companion for your Mac. Pick one of 14 pals and watch it run, tap, roll and carry your files.</p>
 
 <p align="center">
-  <a href="#install">Install</a> · <a href="agentinstall.md">Agent instructions</a> · <a href="https://github.com/butter-computer/friendlyneighbourhood-pointer/raw/refs/heads/main/Docs/Media/friendlyneighbourhood-pointer.mp4">Download all three demos in one video</a>
+  <a href="#install">Install</a> · <a href="agentinstall.md">Agent instructions</a> · <a href="https://raw.githubusercontent.com/butter-computer/friendlyneighbourhood-pointer/main/Docs/Media/friendlyneighbourhood-pointer.mp4">Download all three demos in one video</a>
 </p>
 
-[![Black Cat runs in circles, sends hearts and drags Lookout.jpg into a folder](Docs/Media/black-cat.webp)](Docs/Media/black-cat.mp4)
+[![Black Cat runs in circles, sends hearts and drags Lookout.jpg into a folder](Docs/Media/black-cat.webp)](https://raw.githubusercontent.com/butter-computer/friendlyneighbourhood-pointer/main/Docs/Media/black-cat.mp4)
 
 <p align="center"><strong>Black Cat</strong> · Draw a circle and pause for hearts. Drag a file and the cat carries a tiny copy.</p>
 
@@ -36,11 +36,11 @@ The installer builds from source, runs the checks and opens `~/Applications/Poin
 
 ## Meet two more pals
 
-[![Gastly uses its tongue to check off four pieces of camera gear](Docs/Media/gastly.webp)](Docs/Media/gastly.mp4)
+[![Gastly uses its tongue to check off four pieces of camera gear](Docs/Media/gastly.webp)](https://raw.githubusercontent.com/butter-computer/friendlyneighbourhood-pointer/main/Docs/Media/gastly.mp4)
 
 <p align="center"><strong>Gastly</strong> · Each click lands on the tip of its tongue.</p>
 
-[![Puddle races around a music player, taps Next and rolls on scroll](Docs/Media/puddle.webp)](Docs/Media/puddle.mp4)
+[![Puddle races around a music player, taps Next and rolls on scroll](Docs/Media/puddle.webp)](https://raw.githubusercontent.com/butter-computer/friendlyneighbourhood-pointer/main/Docs/Media/puddle.mp4)
 
 <p align="center"><strong>Puddle</strong> · Flick the pointer to sprint. Scroll up or down to roll in opposite directions.</p>
 
