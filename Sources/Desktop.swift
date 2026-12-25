@@ -1,0 +1,399 @@
+import AppKit
+import SwiftUI
+
+final class Overlay: NSView {
+    override var isFlipped:Bool { true }
+    var pal = catalog[0], pose = Pose.sample(.idle)
+    var tilt = 0.0
+    var residual = CGPoint.zero
+    var dot:CGPoint?
+    override func draw(_ rect:NSRect) {
+        guard let c = NSGraphicsContext.current?.cgContext else { return }
+        c.clear(bounds)
+        Self.paint(Pen(c),bounds.offsetBy(dx:residual.x,dy:residual.y),pal,pose,tilt,dot:dot)
+    }
+    static func paint(_ p:Pen,_ bounds:CGRect,_ pal:Pal,_ pose:Pose,_ tilt:Double = 0,dot:CGPoint? = nil) {
+        let k = bounds.width/160
+        p.group(bounds.midX,bounds.midY,tilt,k,k) { pal.draw(p,pose) }
+        // Draw in view points, outside the pal’s scale, turn and banking.
+        if let dot { p.dot(dot.x,dot.y,2.25,"252433","FFFFFFE6",0.9) }
+    }
+}
+
+final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopoverDelegate {
+    private let testing = CommandLine.arguments.contains("--check-app")
+    private lazy var defaults: UserDefaults = {
+        // Exercise selections and resizing without writing to the live app's preferences.
+        guard testing else { return .standard }
+        let isolated = UserDefaults(suiteName:"local.nihal.pointerpals.check")!
+        isolated.removePersistentDomain(forName:"local.nihal.pointerpals.check")
+        for key in ["pal","size","replace","pointerMode"] {
+            isolated.set(UserDefaults.standard.object(forKey:key),forKey:key)
+        }
+        return isolated
+    }()
+    private let panel = NSPanel(contentRect:.zero,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
+    private let overlay = Overlay()
+    private var motion = Motion(), timer:Timer?, status:NSStatusItem!
+    private let picker = NSPopover()
+    private var sessionActive = true
+    private var monitors = [Any]()
+    private let pointer = PointerVisibility()
+    private var hidden:Bool { pointer.ownsHide }
+    private var tracking = PointerTracking()
+    private var dragItem = DragItem()
+    private let targets = TargetProbe()
+    private var reachPhase = 0.0
+    private var lastPaint = 0.0, lastFrame = CGRect.zero, menuOpen = false
+    private var now:Double { ProcessInfo.processInfo.systemUptime }
+    @Published var index = 0 { didSet { defaults.set(pal.id,forKey:"pal"); motion = Motion(); redraw() } }
+    @Published var size = 50.0 { didSet { defaults.set(size,forKey:"size"); redraw() } }
+    @Published var pointerMode = PointerMode.normal {
+        didSet {
+            defaults.set(pointerMode.rawValue,forKey:"pointerMode")
+            if pointerMode == .normal { showPointer() }
+            redraw()
+        }
+    }
+    var pal: Pal { catalog[index] }
+
+    func applicationDidFinishLaunching(_ n:Notification) {
+        defaults.register(defaults:["size":50.0])
+        index = catalog.firstIndex { $0.id == defaults.string(forKey:"pal") } ?? 0
+        size = min(100,max(28,defaults.double(forKey:"size")))
+        pointerMode = PointerMode.load(from:defaults)
+        panel.isOpaque = false; panel.hasShadow = false; panel.backgroundColor = .clear
+        panel.ignoresMouseEvents = true; panel.hidesOnDeactivate = false
+        panel.level = .init(rawValue:Int(CGWindowLevelForKey(.cursorWindow))-1)
+        panel.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.ignoresCycle,.stationary]
+        panel.isReleasedWhenClosed = false; panel.contentView = overlay
+        status = NSStatusBar.system.statusItem(withLength:NSStatusItem.squareLength)
+        if let button = status.button {
+            button.toolTip = "Pointer Pals · Right-click to quit"
+            let paw = NSImage(systemSymbolName:"pawprint.fill",accessibilityDescription:"Pointer Pals")
+            paw?.isTemplate = true
+            button.image = paw
+            button.target = self
+            button.action = #selector(pawPressed)
+            button.sendAction(on:[.leftMouseDown,.rightMouseDown])
+        }
+        picker.delegate = self
+        picker.behavior = .transient
+        picker.animates = !testing && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let events:NSEvent.EventTypeMask = [.leftMouseDown,.rightMouseDown,.otherMouseDown,.scrollWheel]
+        if let global = NSEvent.addGlobalMonitorForEvents(matching:events,handler:{ [weak self] in self?.process($0) }) { monitors.append(global) }
+        if let local = NSEvent.addLocalMonitorForEvents(matching:events,handler:{ [weak self] in self?.process($0); return $0 }) { monitors.append(local) }
+        let clock = Timer(timeInterval:1.0/60,repeats:true) { [weak self] _ in self?.tick() }
+        timer = clock; RunLoop.main.add(clock,forMode:.common)
+        NSWorkspace.shared.notificationCenter.addObserver(self,selector:#selector(sessionAway),name:NSWorkspace.sessionDidResignActiveNotification,object:nil)
+        NSWorkspace.shared.notificationCenter.addObserver(self,selector:#selector(sessionBack),name:NSWorkspace.sessionDidBecomeActiveNotification,object:nil)
+        if testing { checkApp() }
+    }
+    private func process(_ e:NSEvent) {
+        guard !menuOpen else { return }
+        if let window = e.window, window === status.button?.window { return }
+        if picker.isShown {
+            // Also handle clicks in this agent's own windows when it isn't the
+            // active app. Never consume the event or turn dismissal into a paw tap.
+            if e.type != .scrollWheel && e.window !== picker.contentViewController?.view.window {
+                closePicker()
+            }
+            return
+        }
+        if e.type == .scrollWheel {
+            let vertical = e.scrollingDeltaY
+            motion.scroll(vertical != 0 ? vertical:e.scrollingDeltaX,now,momentum:!e.momentumPhase.isEmpty)
+        }
+        else {
+            if e.type == .leftMouseDown { dragItem.begin() }
+            motion.down(min(2,e.buttonNumber),NSEvent.mouseLocation,now)
+        }
+    }
+    @objc private func sessionAway() { sessionActive = false; closePicker(); suspendPointer() }
+    @objc private func sessionBack() { sessionActive = true; redraw() }
+    @objc private func suspendPointer() { tracking = PointerTracking(); reachPhase = 0; showPointer(); panel.orderOut(nil) }
+    private func showPointer() {
+        pointer.show()
+    }
+    private func redraw() {
+        lastPaint = 0
+    }
+    func applicationWillTerminate(_ n:Notification) {
+        timer?.invalidate()
+        for monitor in monitors { NSEvent.removeMonitor(monitor) }
+        suspendPointer()
+    }
+    private static func localPoint(_ point:CGPoint,in frame:CGRect) -> CGPoint {
+        CGPoint(x:point.x-frame.minX,y:frame.maxY-point.y)
+    }
+    private func tick(testTarget: Bool = false, testPoint: CGPoint? = nil) {
+        guard sessionActive, !menuOpen, !picker.isShown else { return }
+        let pos = testPoint ?? NSEvent.mouseLocation, t = now
+        let screen = NSScreen.screens.first(where:{ $0.frame.contains(pos) }) ?? NSScreen.main
+        guard let area = screen?.frame else { suspendPointer(); return }
+        let width = (size*1.6).rounded(.up)
+        let displayPoint = tracking.update(pos,t)
+        let rest = PointerAnchor(displayPoint,area,width/160,pal:pal).restAngle
+        let held = !testing && NSEvent.pressedMouseButtons&1 != 0
+        let hover = testing ? testTarget : targets.active(pos,now:t,screenTop:NSScreen.screens.first?.frame.maxY ?? 0)
+        var pose = motion.frame(t,pos,held:held,restAngle:rest,focus:hover || reachPhase>0.05,item:dragItem.update(held:held))
+        let anchor = PointerAnchor(displayPoint,area,width/160,pal:pal,movement:tracking.movement,pose:pose)
+        let tapping = [.left,.right,.both,.hold,.drag].contains(pose.action)
+        let over = tapping || hover
+        let reaching = over && ![.sleep,.lieDown,.sit,.scroll,.dizzy,.gentle,.stretch].contains(pose.action)
+        if pointerMode != .normal { pointer.hide(now:t) }
+        else if hidden { showPointer() }
+        // Idle animation can skip a frame, but even sub-point pointer motion
+        // must be reflected in the dot immediately.
+        let dot = pointerMode == .dot && hidden ? pos : nil
+        let dotChanged = dot.map { Self.localPoint($0,in:lastFrame) } != overlay.dot
+        if !dotChanged && pose.love == nil && !reaching && reachPhase == 0 && [.sleep,.sit,.lieDown,.idle].contains(pose.action) && pose.t>0.7 && t-lastPaint < 0.031 { return }
+        let dt = t-lastPaint
+        let rate = tapping ? 15.0:7.8
+        // Retract before the first shoulder touches down. The target is
+        // screen-fixed, while paws are already turning into the roll.
+        let retract = pose.action == .scroll ? 14.0:6.6
+        reachPhase = min(1,max(0,reachPhase + min(dt,0.05)*(reaching ? rate:-retract)))
+        let reach = reachPhase*reachPhase*(3-2*reachPhase)
+        lastPaint = t
+
+        let center = anchor.center
+        if reach>0 {
+            pose.reach = anchor.contact(pos,scale:width/160,amount:reach)
+        }
+        let frame = NSRect(x:(center.x-width/2).rounded(),y:(center.y-width/2).rounded(),width:width,height:width)
+        overlay.dot = dot.map { Self.localPoint($0,in:frame) }
+        overlay.residual = CGPoint(x:center.x-frame.midX,y:frame.midY-center.y)
+        if frame != lastFrame {
+            panel.setFrame(frame,display:false); lastFrame = frame
+        }
+        overlay.tilt = anchor.tilt
+        overlay.pal = pal; overlay.pose = pose
+        overlay.needsDisplay = true
+        if !panel.isVisible { panel.orderFrontRegardless() }
+    }
+    @objc private func pawPressed() {
+        let event = NSApp.currentEvent
+        if event?.type == .rightMouseDown || event?.modifierFlags.contains(.control) == true {
+            guard let button = status.button else { return }
+            menuOpen = true
+            closePicker()
+            suspendPointer()
+            let menu = NSMenu()
+            menu.addItem(withTitle:"Quit Pointer Pals",action:#selector(quit),keyEquivalent:"q").target = self
+            menu.popUp(positioning:nil,at:NSPoint(x:0,y:button.bounds.maxY),in:button)
+            menuOpen = false
+            redraw()
+        } else if picker.isShown {
+            closePicker()
+        } else {
+            openPicker()
+        }
+    }
+    private func openPicker() {
+        guard let button = status.button, !picker.isShown else { return }
+        suspendPointer()
+        let host = NSHostingController(rootView:PalPicker(desktop:self))
+        host.sizingOptions = []
+        host.preferredContentSize = PalPicker.size
+        picker.contentViewController = host
+        picker.contentSize = PalPicker.size
+        picker.show(relativeTo:button.bounds,of:button,preferredEdge:.minY)
+        picker.contentViewController?.view.window?.makeKey()
+    }
+    func closePicker() { picker.performClose(nil) }
+    func popoverDidClose(_ notification:Notification) {
+        // Release the tile timelines and the hosting controller between visits.
+        picker.contentViewController = nil
+        redraw()
+    }
+    @objc func quit() { NSApp.terminate(nil) }
+    func applicationShouldHandleReopen(_ sender:NSApplication,hasVisibleWindows flag:Bool) -> Bool {
+        openPicker()
+        return true
+    }
+}
+
+extension Desktop {
+    func checkApp() {
+        DispatchQueue.main.asyncAfter(deadline:.now()+0.25) { [self] in
+            precondition(NSApp.activationPolicy() == .accessory && !picker.isShown)
+            precondition(picker.behavior == .transient && status.menu == nil)
+            status.button?.performClick(nil)
+            if let window = picker.contentViewController?.view.window,
+               let output = ProcessInfo.processInfo.environment["POINTER_PALS_TEST_WINDOW"] {
+                try! String(window.windowNumber).write(toFile:output,atomically:true,encoding:.utf8)
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline:.now()+1.45) { [self] in
+            guard let view = picker.contentViewController?.view, picker.isShown else { fatalError("Menu bar picker unavailable") }
+            precondition(!panel.isVisible && !hidden && view.bounds.size == PalPicker.size)
+            guard let anchor = status.button?.window?.frame, let frame = view.window?.frame else { fatalError("No status anchor") }
+            precondition(frame.minX < anchor.midX && frame.maxX > anchor.midX && frame.midY < anchor.minY)
+            print("Popover size \(view.bounds.size) anchored below menu-bar button")
+            status.button?.performClick(nil)
+            precondition(!picker.isShown)
+            openPicker()
+            precondition(picker.isShown)
+            // Let AppKit finish registering the reopened popover before sending input.
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.16) { [self] in
+                checkDismissal()
+            }
+        }
+    }
+    private func checkDismissal() {
+        precondition(picker.isShown,"Picker closed before the test click")
+        // Deliver a click only to a private test panel, never to another app.
+        let outside = NSPanel(contentRect:NSRect(x:60,y:60,width:36,height:36),
+                              styleMask:[.nonactivatingPanel,.borderless],backing:.buffered,defer:false)
+        outside.alphaValue = 0.01
+        outside.isReleasedWhenClosed = false
+        outside.orderFrontRegardless()
+        for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let click = NSEvent.mouseEvent(with:kind,location:NSPoint(x:10,y:10),modifierFlags:[],
+                                           timestamp:now,windowNumber:outside.windowNumber,context:nil,
+                                           eventNumber:1,clickCount:1,pressure:1)!
+            NSApp.sendEvent(click)
+        }
+        DispatchQueue.main.asyncAfter(deadline:.now()+0.25) { [self, outside] in
+            outside.orderOut(nil)
+            precondition(!picker.isShown, "Outside click did not dismiss the picker")
+            print("Outside click dismissed the popover")
+            checkOverlay()
+        }
+    }
+    private func checkDot() {
+        let screen = NSScreen.main!.frame
+        for size in [28.0,73,100] {
+            self.size = size
+            for i in catalog.indices {
+                index = i
+                for distance in [0.5,1,6.25,34.5,74.25,168.75] {
+                    let pos = CGPoint(x:screen.minX+distance,y:screen.maxY-distance)
+                    tick(testTarget:true,testPoint:pos)
+                    guard let dot = overlay.dot else { fatalError("Missing pointer dot") }
+                    precondition(overlay.bounds.contains(dot))
+                    precondition(dot.x+lastFrame.minX == pos.x && lastFrame.maxY-dot.y == pos.y)
+                }
+            }
+        }
+        print("Dot tracked 252 fractional and edge positions at three sizes")
+    }
+    private func checkOverlay() {
+        let prior = (pointerMode,size,index)
+        defaults.removeObject(forKey:"pointerMode")
+        for legacy in [false,true] {
+            defaults.set(legacy,forKey:"replace")
+            precondition(PointerMode.load(from:defaults) == (legacy ? .disabled : .normal))
+        }
+        pointerMode = .normal
+        tick()
+        precondition(panel.isVisible && panel.ignoresMouseEvents && !panel.isKeyWindow)
+        precondition(monitors.count == 2)
+        // Exercise the real AppKit scroll handler without posting to other apps.
+        for delta:Int32 in [24,-24] {
+            motion = Motion()
+            let point = NSEvent.mouseLocation
+            _ = motion.frame(now,point,held:false)
+            let wheel = CGEvent(scrollWheelEvent2Source:nil,units:.pixel,wheelCount:1,wheel1:delta,wheel2:0,wheel3:0)!
+            process(NSEvent(cgEvent:wheel)!)
+            let sample = motion.frame(now+Action.scroll.duration*0.25,point,held:false)
+            precondition(sample.action == .scroll && (delta > 0 ? sample.u<0.5 : sample.u>0.5))
+        }
+        print("Both signed AppKit wheel events passed")
+        for i in catalog.indices {
+            index = i
+            tick()
+            precondition(overlay.pal.id == catalog[i].id)
+            precondition(defaults.string(forKey:"pal") == catalog[i].id)
+        }
+        for value in [28.0,50,100] {
+            size = value
+            tick()
+            precondition(overlay.bounds.width == (value*1.6).rounded(.up))
+        }
+        var didHide = false
+        for mode in PointerMode.allCases {
+            pointerMode = mode
+            precondition(PointerMode.load(from:defaults) == mode)
+            for i in catalog.indices {
+                index = i
+                tracking = PointerTracking()
+                let fixedPoint = NSEvent.mouseLocation
+                reachPhase = 0
+                tick(testPoint:fixedPoint)
+                let before = lastFrame
+                precondition(hidden == (mode != .normal))
+                let expected = mode == .dot ? Self.localPoint(fixedPoint,in:before) : nil
+                precondition(overlay.dot == expected)
+                reachPhase = 1
+                tick(testTarget:true,testPoint:fixedPoint)
+                precondition(overlay.dot == expected)
+                precondition(lastFrame == before, "Overlay moved on hover for " + pal.name)
+                guard let reach = overlay.pose.reach else { fatalError("Missing reach for " + pal.id) }
+                precondition(reach.amount == 1 && hypot(reach.x,reach.y)<=53.01)
+                reachPhase = 0
+                tick()
+                precondition(overlay.pose.reach == nil)
+            }
+            if mode != .normal {
+                didHide = hidden
+                precondition(didHide)
+                print("WindowServer reported hidden: \(pointer.systemVisible == false)")
+            }
+        }
+        checkDot()
+        reachPhase = 0
+        pointerMode = .normal
+        tick()
+        precondition(!hidden && overlay.pose.reach == nil && overlay.dot == nil)
+        print("Hover and retract verified in all three pointer modes for every pal")
+        index = prior.2; size = prior.1; pointerMode = prior.0
+        defaults.removePersistentDomain(forName:"local.nihal.pointerpals.check")
+        print("Menu bar only, pointer menu, reopen, all selections, size range and cursor restoration passed. CG hide success: \(didHide)")
+        let then = clock()
+        DispatchQueue.main.asyncAfter(deadline:.now()+2.0) { [self] in
+            print("Two-second background check: \(Double(clock()-then)/Double(CLOCKS_PER_SEC)*50) percent CPU")
+            quit()
+        }
+    }
+}
+
+// Soot's front-facing idle pose has dark fur and opaque eyes. Translucent
+// pixels should only contain antialiasing.
+func checkSilhouetteEdges() {
+    guard let soot = catalog.first(where: { $0.id == "soot" }) else { return }
+    for size in [48,80,160,320] {
+        let bounds = CGRect(x:0,y:0,width:size,height:size)
+        _ = bitmap(size,size) { pen in
+            Overlay.paint(pen,bounds,soot,.sample(.idle,0.32,angle:0.0))
+            let data = pen.c.data!.assumingMemoryBound(to:UInt8.self)
+            var edges = 0
+            for i in stride(from:0,to:size*size*4,by:4) {
+                let alpha = data[i+3]
+                if alpha < 8 || alpha > 210 { continue }
+                edges += 1
+                let bright = max(data[i],data[i+1],data[i+2])
+                precondition(Int(bright)*2 <= Int(alpha)+3,"Bright fringe on Soot at \(size) px")
+            }
+            precondition(edges>0)
+        }
+    }
+    print("Silhouette edge checks passed at 4 sizes")
+}
+
+func edgeSheet(_ path:String) {
+    let size = 196
+    let image = bitmap(4*size,2*size) { p in
+        for (row,background) in ["F4F4F6","393944"].enumerated() {
+            p.c.setFillColor(p.color(background))
+            p.c.fill(CGRect(x:0,y:row*size,width:4*size,height:size))
+            for (col,id) in ["soot","snow","bunny-2","fox-2"].enumerated() {
+                guard let pal = catalog.first(where: { $0.id == id }) else { continue }
+                let box = CGRect(x:col*size-32,y:row*size-32,width:size+64,height:size+64)
+                Overlay.paint(p,box,pal,.sample(.walk,0.21,angle:0.92))
+            }
+        }
+    }
+    writePNG(image,path)
+}

@@ -1,0 +1,196 @@
+import AppKit
+
+struct Pal {
+    let id: String
+    let name: String
+    let family: String
+    let stage: Int
+    let color: String
+    let power: String
+    private let render: (Pen, Pose) -> Void
+    init(id:String,name:String,family:String,stage:Int,color:String,power:String,draw:@escaping (Pen,Pose)->Void) {
+        self.id = id; self.name = name; self.family = family; self.stage = stage
+        self.color = color; self.power = power; self.render = draw
+    }
+    var actions:[Action] { power.isEmpty ? Action.allCases.filter { $0 != .special && $0 != .loading } : Action.allCases }
+    func draw(_ p:Pen,_ pose:Pose) {
+        guard power.isEmpty else { render(p,pose); return }
+        var clean = pose
+        if pose.action == .special || pose.action == .loading {
+            clean = Pose(action:.idle,time:pose.time,t:pose.t,u:pose.u,dx:pose.dx,dy:pose.dy,speed:pose.speed,bones:pose.bones,travel:pose.travel)
+        }
+        clean.effects = false
+        render(p,clean)
+        if let u = pose.love { CircleLove.draw(p,u) }
+    }
+}
+
+enum Action: String, CaseIterable {
+    case idle, walk, run, stretch, left, right, both, hold, drag, release, scroll, loading, gentle, dizzy, volume, special, sit, lieDown, sleep, wake
+    var duration: Double {
+        switch self {
+        case .walk,.wake: return 0.62
+        case .run: return 0.38
+        case .scroll: return 0.58
+        case .loading: return 1.2
+        case .idle,.sit,.sleep: return 3
+        case .hold: return 1.15
+        case .drag: return 0.72
+        case .release: return 0.46
+        case .lieDown: return 1.6
+        case .stretch: return 1.42
+        case .left,.right: return 0.4
+        case .both: return 0.5
+        case .volume: return 0.8
+        case .gentle: return 1.3
+        case .dizzy: return 1.6
+        case .special: return 1.8
+        }
+    }
+    var loops: Bool { [.walk,.run,.scroll,.loading,.idle,.sit,.sleep,.drag,.hold].contains(self) }
+    var label: String {
+        switch self {
+        case .hold: return "Long press"
+        case .lieDown: return "Lie down"
+        case .scroll: return "Roll"
+        case .left: return "Left click"
+        case .right: return "Right click"
+        case .both: return "Middle click"
+        case .gentle: return "Soft shake"
+        case .dizzy: return "Hard shake"
+        default: return rawValue.capitalized
+        }
+    }
+}
+
+struct Pose {
+    let action: Action
+    let time, t, u, dx, dy, speed: Double
+    // Local coordinates of the actual pointer in the rendered pose.
+    var reach:Reach?
+    var plantedSide:Double?
+    var carry:Carry?
+    var push = SIMD2<Double>.zero
+    var love:Double?
+    var delight:Double {
+        guard let u = love else { return 0 }
+        return min(1, min(u*8,(1-u)*6))
+    }
+    var effects = true
+    var bones = false
+    var travel: Travel? = nil
+    var phase: Double { u * 2 * Double.pi }
+    var pulse: Double { sin(.pi*u) }
+    static func sample(_ action:Action, _ u:Double = 0.22, angle:Double = 0.24) -> Pose {
+        let t = u*action.duration
+        return Pose(action: action, time:t, t:t, u:u, dx:sin(angle), dy:cos(angle), speed:action == .run ? 1 : action == .walk ? 0.35 : 0)
+    }
+}
+
+struct Reach {
+    let x,y,amount:Double
+    var facing:Double? = nil
+    // Choose the paw from the stable anchor, not the tracking filter residual.
+    var side:Double { (facing ?? x) < 0 ? -1:1 }
+}
+
+typealias Pt = (Double,Double)
+final class Pen {
+    let c: CGContext
+    init(_ c: CGContext) { self.c = c; c.setLineCap(.round); c.setLineJoin(.round) }
+    private static var colors = [String:CGColor]()
+    func color(_ hex:String) -> CGColor {
+        if let col = Self.colors[hex] { return col }
+        let raw = UInt64(hex, radix:16) ?? 0
+        let n = hex.count == 8 ? raw : raw * 256 + 255
+        func channel(_ offset:Int) -> CGFloat { CGFloat(n >> offset & 255) / 255 }
+        let col = CGColor(srgbRed:channel(24),green:channel(16),blue:channel(8),alpha:channel(0))
+        if Self.colors.count < 2048 { Self.colors[hex] = col }
+        return col
+    }
+    private func finish(_ fill:String,_ stroke:String,_ w:Double) {
+        if !fill.isEmpty { c.setFillColor(color(fill)) }
+        if !stroke.isEmpty { c.setStrokeColor(color(stroke)); c.setLineWidth(w) }
+        c.drawPath(using: fill.isEmpty ? .stroke : stroke.isEmpty ? .fill : .fillStroke)
+    }
+    func oval(_ x:Double,_ y:Double,_ rx:Double,_ ry:Double,_ fill:String,_ stroke:String = "",_ w:Double = 2) {
+        c.addEllipse(in:CGRect(x:x-rx,y:y-ry,width:2*rx,height:2*ry))
+        finish(fill,stroke,w)
+    }
+    func dot(_ x:Double,_ y:Double,_ r:Double,_ fill:String,_ stroke:String = "",_ w:Double = 2) {
+        oval(x,y,r,r,fill,stroke,w)
+    }
+    private func path(_ pts:[Pt]) {
+        if let p = pts.first { c.move(to:CGPoint(x:p.0,y:p.1)) }
+        for p in pts.dropFirst() { c.addLine(to:CGPoint(x:p.0,y:p.1)) }
+    }
+    func poly(_ pts:[Pt],_ fill:String,_ stroke:String = "",_ w:Double = 2) {
+        path(pts); c.closePath(); finish(fill,stroke,w)
+    }
+    func line(_ pts:[Pt],_ color:String,_ w:Double = 2) { path(pts); finish("",color,w) }
+    func curve(_ start:Pt,_ cp1:Pt,_ cp2:Pt,_ end:Pt,_ color:String,_ w:Double = 2) {
+        c.move(to:CGPoint(x:start.0,y:start.1))
+        c.addCurve(to:CGPoint(x:end.0,y:end.1),control1:CGPoint(x:cp1.0,y:cp1.1),control2:CGPoint(x:cp2.0,y:cp2.1))
+        finish("",color,w)
+    }
+    func group(_ x:Double = 0,_ y:Double = 0,_ angle:Double = 0,_ sx:Double = 1,_ sy:Double = 1,_ body:()->Void) {
+        c.saveGState(); c.translateBy(x:x,y:y); c.rotate(by:angle); c.scaleBy(x:sx,y:sy)
+        body(); c.restoreGState()
+    }
+    func alpha(_ a:Double,_ body:()->Void) {
+        c.saveGState(); c.setAlpha(max(0,min(1,a))); body(); c.restoreGState()
+    }
+    func star(_ x:Double,_ y:Double,_ radius:Double,_ fill:String) {
+        let r = radius, s = r*0.28
+        poly([(x,y-r),(x+s,y-s),(x+r,y),(x+s,y+s),(x,y+r),(x-s,y+s),(x-r,y),(x-s,y-s)],fill)
+    }
+}
+
+extension Pal {
+    var pokemon:Bool { id.hasPrefix("dex-") }
+    var dex:String { pokemon ? "#"+String(id.dropFirst(4)) : "" }
+    var branched:Bool { family == "Eevee" && pokemon }
+}
+
+// A symbolic page, attached to the free paw. Never contains user content.
+enum DragKind { case file, text }
+struct Carry {
+    let kind:DragKind
+    let lift,sway,beat,side:Double
+    private(set) var mount:Pt? = nil
+    private(set) var offset:Double? = nil
+    var grip:Pt { mount ?? (-side*10,17.5+beat+6*(1-lift)) }
+
+    // Carry on the free forelimb. The grip travels with the shoulder
+    // through profile and moves to the outside as the back turns into view.
+    mutating func orient(_ dx:Double,_ dz:Double,depth:Double,height:Double) {
+        let rear = max(0,-dz)
+        mount = (depth*dx-side*dz*(10+6*rear),height+beat+4*(1-lift)+2*rear)
+        offset = 6.4*side*dz*dz+5.8*dx
+    }
+    mutating func attach(_ x:Double,_ y:Double) { mount = (x,y) }
+
+    func draw(_ p:Pen,coat:String,edge:String? = nil,tongue:Reach? = nil) {
+        guard lift>0.008 else { return }
+        let at = tongue.map { ($0.x,$0.y) } ?? grip
+        let scale = (tongue == nil ? 1.0:0.87)*lift
+        p.group(at.0,at.1,sway,scale,scale) {
+            let dx = tongue == nil ? (offset ?? 6.4*side) : -5.7*side
+            p.group(dx,tongue == nil ? 2.0:7.5) {
+                let ink = kind == .file ? "6387C7":"9476BD"
+                p.poly([(-8,-10),(2,-10),(8,-4),(8,10),(-8,10)],"FFFEFC","787E96",1.15)
+                p.poly([(2,-10),(2,-4),(8,-4)],"C6D8F0","787E96",0.75)
+                p.line([(-4.7,-5.4),(-0.6,-5.4)],ink,1.9)
+                for i in 0...2 {
+                    let y = -1.0+Double(i)*3.6
+                    p.line([(-4.7,y),(i==2 ? 1.5:4.6,y)],"ADB7CE",1.42)
+                }
+            }
+        }
+        if tongue != nil {
+            p.oval(at.0,at.1,3.9*scale,3.5*scale,"F56989")
+        } else {
+            p.oval(at.0,at.1,4.4*lift,3.8*lift,coat,edge ?? "",1.15)
+        }
+    }
+}

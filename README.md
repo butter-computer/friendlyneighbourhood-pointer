@@ -1,0 +1,71 @@
+<p align="center">
+  <img src="Docs/Media/icon.png" width="128" height="128" alt="A black kitten hugging a pointer">
+</p>
+
+<h1 align="center">Friendly Neighbourhood Pointer</h1>
+
+<p align="center">A tiny companion for your Mac. Pick one of 14 pals and watch it run, tap, roll and carry your files.</p>
+
+<p align="center">
+  <a href="#install">Install</a> · <a href="agentinstall.md">Agent instructions</a> · <a href="https://github.com/butter-computer/friendlyneighbourhood-pointer/raw/refs/heads/main/Docs/Media/friendlyneighbourhood-pointer.mp4">Download all three demos in one video</a>
+</p>
+
+[![Black Cat runs in circles, sends hearts and drags Lookout.jpg into a folder](Docs/Media/black-cat.webp)](Docs/Media/black-cat.mp4)
+
+<p align="center"><strong>Black Cat</strong> · Draw a circle and pause for hearts. Drag a file and the cat carries a tiny copy.</p>
+
+## Install
+
+You’ll need macOS 14 or later, a Metal-capable Mac and Apple Command Line Tools or Xcode with the macOS 26 SDK or newer. The app is called **Pointer Pals** in Applications.
+
+**With a coding agent** · Copy this into an agent that runs on your Mac.
+
+```text
+Install Friendly Neighbourhood Pointer on my Mac from https://github.com/butter-computer/friendlyneighbourhood-pointer. Follow agentinstall.md, explain any permission prompts and verify that the paw opens the menu bar picker.
+```
+
+**In Terminal** · If you need Apple’s developer tools, run `xcode-select --install` first.
+
+```sh
+git clone https://github.com/butter-computer/friendlyneighbourhood-pointer.git
+cd friendlyneighbourhood-pointer
+./install.sh
+```
+
+The installer builds from source, runs the checks and opens `~/Applications/Pointer Pals.app`. It signs the build locally. The app isn’t notarized and doesn’t start at login.
+
+## Meet two more pals
+
+[![Gastly uses its tongue to check off four pieces of camera gear](Docs/Media/gastly.webp)](Docs/Media/gastly.mp4)
+
+<p align="center"><strong>Gastly</strong> · Each click lands on the tip of its tongue.</p>
+
+[![Puddle races around a music player, taps Next and rolls on scroll](Docs/Media/puddle.webp)](Docs/Media/puddle.mp4)
+
+<p align="center"><strong>Puddle</strong> · Flick the pointer to sprint. Scroll up or down to roll in opposite directions.</p>
+
+The previews use the app’s animation code, scripted movements and fictional windows. Select a preview for its full 60 fps video.
+
+## Make it yours
+
+Click the **paw** in the menu bar. Choose a pal, set its size from 28 to 100 points and choose a pointer style. Changes save automatically.
+
+| Pointer | What you see |
+| --- | --- |
+| Normal | Your usual Mac cursor and a pal |
+| Dot | A small dot marking the exact click point |
+| Disabled | Just the pal |
+
+The standard cursor returns while the picker is open. Right-click the paw to quit.
+
+**Optional Accessibility access** helps your pal recognize buttons that keep the arrow cursor. You can enable it for Pointer Pals in System Settings → Privacy & Security → Accessibility. Without it, clicks and common cursor shapes still trigger a reach.
+
+The app runs offline. It checks control roles, enabled states and actions for hover detection. During a drag it checks the types offered on the drag pasteboard. It doesn’t read file paths, dragged text or file contents.
+
+## Update or remove
+
+From a clean checkout on `main`, run `git pull --ff-only && ./install.sh`. The installer restarts the app, keeps your settings and saves the previous copy under `.build/`.
+
+To uninstall, quit from the paw menu and move `~/Applications/Pointer Pals.app` to the Trash.
+
+[Build and test](Docs/Development.md) · [Create a pal](Skills/pointer-pal-creator/SKILL.md) · [Agent install guide](agentinstall.md)

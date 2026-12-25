@@ -1,0 +1,46 @@
+# Working on Pointer Pals
+
+Run commands from the repository root. The Swift build targets macOS 14 and uses the macOS 26 SDK for the glass controls. A Metal-capable Mac is required for the Biscuit and Puddle renderer.
+
+## Verify a change
+
+```sh
+./install.sh --test
+exe=".build/Pointer Pals.app/Contents/MacOS/PointerPals"
+"$exe" --verify-all
+"$exe" --verify-turns
+"$exe" --verify-rolls
+Scripts/check-picker.sh
+```
+
+The first command builds and tests without installing. The remaining commands check each action in eight directions, the run cycle at one-degree intervals and the roll in 24 directions. The menu bar check opens a test picker with isolated preferences and exercises all three pointer modes. It briefly hides and restores the arrow. If allowed by macOS, it captures only the picker window to `Previews/MenuBar.png`.
+
+Use [the character skill](../Skills/pointer-pal-creator/SKILL.md) and [drawing contract](../Contract.md) to add a pal. The picker uses the ordered IDs in [Collection.swift](../Characters/Collection.swift). Preserve IDs to keep existing selections. Update the build inputs and roster assertions when adding characters.
+
+## Render the demos
+
+The [showcase](../Scripts/Showcase) draws the scenery, windows and pointer path locally. The clips run through the app’s own Motion, PointerTracking, PointerAnchor and Overlay code. The renderer checks that the characters sprint and make contact, and that the cat triggers hearts and picks up the file. No desktop recording is involved.
+
+```sh
+Scripts/showcase.sh --stills
+Scripts/showcase.sh
+Scripts/readme-loops.sh
+```
+
+Stills go under `.build/showcase`. The second command needs FFmpeg with libx264 and exports three silent clips and one combined MP4. The last command needs FFmpeg and WebP’s `img2webp` encoder. Animated previews and videos live in [Media](Media).
+
+For a closer look, run `Scripts/range.sh` with FFmpeg installed. It checks eight actions in one-degree steps for clipping, detached pixels and missed contact. It also exports a drag test with two turns across the left screen margin. The images, video and log go to `Previews/Audit`.
+
+## Rendering sources
+
+The Swift rigs use projected joints and continuous silhouettes. The four Pokémon are adaptations of supplied artwork. The source sprite sheet isn’t required or bundled. Pokémon and the character names belong to their respective owners.
+
+Biscuit and Puddle use the Tagalong character engine in [Scripts/Pocket](../Scripts/Pocket), JavaScriptCore and Metal. The checked-in JS bundle includes [Three.js](../Resources/Three-LICENSE.txt). Only changes to the JavaScript sources require rebuilding it. To do that, install the matching developer dependencies in a scratch directory and regenerate the resources.
+
+```sh
+mkdir -p .build/pocket
+npm install --prefix .build/pocket esbuild@0.28.2 three@0.188.0
+TAGALONG="$PWD/.build/pocket" bash Scripts/Pocket/build.sh
+```
+
+[AppIcon.swift](../Sources/AppIcon.swift) contains three vector designs. Change the variant in `icon(_:)` to switch between Hug, Chase and High Five before rebuilding.

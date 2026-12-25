@@ -1,0 +1,239 @@
+import Foundation
+
+// All feet, the spine and the tail share a single stride clock. Gait changes
+// interpolate the two *poses*, never the circular phase of an individual foot.
+struct Travel {
+    var cycle = 0.0
+    var weight = 0.0
+    var fast = 0.0
+    var bank = 0.0
+    var settling = 0.0
+    var grip = 0.0
+    var sit = 0.0
+    var asleep = 0.0
+    var rest = 0.0
+    var brace = 0.0
+    var tension = 0.0
+    var extensionPhase = 0.0
+    var recoil = 0.0
+    var taps = SIMD2<Double>.zero
+    var strainRate = 0.0
+    var anticipation = 0.0
+    var impact = 0.0
+    var turnLag = 0.0
+    var lean = 0.0
+    var leanVelocity = 0.0
+
+    mutating func advance(dt:Double, speed:Double, turn:Double, moving:Bool,
+                          active:Action, progress:Double = 0) {
+        func damp(_ a:Double, _ b:Double, _ rate:Double) -> Double {
+            a + (b-a) * (1-exp(-rate*dt))
+        }
+        // Preserve the paw's reach if a click turns into a drag mid-stroke.
+        taps *= exp(-dt*14)
+        let tap = Travel.stroke(active,progress)
+        taps = SIMD2(max(tap.paws.x,taps.x),max(tap.paws.y,taps.y))
+        anticipation = max(tap.wind,anticipation*exp(-dt*48))
+        impact = max(tap.hit,impact*exp(-dt*46))
+        let effort = min(1,speed/1150)
+        let target = min(1,max(0,(speed-340)/470))
+        fast = damp(fast,target,16)
+        let oldWeight = weight
+        // Ease into the first step instead of bouncing to a third of a stride
+        // on every single-pixel correction.
+        let stepWeight = min(1,0.34+speed/350)*min(1,speed/100)
+        weight = damp(weight,moving ? stepWeight : 0,moving ? 25:19)
+        let hz = (0.93+1.28*min(1,speed/420))*(1-fast) + (2.05+1.13*effort)*fast
+        cycle = (cycle + dt*hz*min(1,weight*2)).truncatingRemainder(dividingBy:1)
+        bank = damp(bank,min(1,max(-1,turn))*weight,17)
+        settling = min(1,settling*exp(-dt*16) + max(0,oldWeight-weight)*1.25)
+        // Critically damped pickup and a soft spring as the pull slackens.
+        let previous = grip
+        grip = damp(grip,active == .drag ? 1:0,20)
+        brace = damp(brace,active == .hold ? 1:0,15)
+        rest = damp(rest,active == .lieDown || active == .sleep ? 1:0,active == .lieDown ? 4.3:10)
+        let pull = grip*(0.35+0.65*effort)
+        let n = max(1,Int(ceil(dt*120)))
+        let h = dt/Double(n)
+        turnLag = damp(turnLag,min(1,max(-1,turn)),15)
+        for _ in 0..<n {
+            leanVelocity += ((bank-lean)*360-29*leanVelocity)*h
+            lean += leanVelocity*h
+            strainRate += ((pull-tension)*310-24*strainRate)*h
+            tension += strainRate*h
+        }
+        extensionPhase += (weight*effort-extensionPhase)*(1-exp(-dt*9))
+        recoil = min(1,recoil*exp(-dt*9)+max(0,previous-grip)*1.5)
+        sit = damp(sit,active == .sit || active == .sleep || active == .lieDown ? 1:0,active == .sit ? 7:13)
+        asleep = damp(asleep,active == .sleep ? 1:0,active == .sleep ? 5:14)
+    }
+
+    private static func stroke(_ action:Action,_ u:Double) -> (paws:SIMD2<Double>,wind:Double,hit:Double) {
+        guard action == .left || action == .right || action == .both else { return (.zero,0,0) }
+        // Wind up, plant over roughly two frames at 60 Hz, then relax the
+        // pad while the paw is still planted. The hold never replays the hit.
+        let plant = ease((u-0.18)/0.095)
+        let wind = ease(u/0.145)*(1-plant)
+        let hit = plant*(1-ease((u-0.30)/0.18))
+        let extent = plant*(1-ease((u-0.50)/0.47))
+        let paws = SIMD2(action == .right ? 0:extent,action == .left ? 0:extent)
+        return (paws,wind,hit)
+    }
+    var padPressure:Double { press + 0.44*impact }
+    var press:Double { max(taps.x,taps.y) }
+    func paw(_ side:Double)->Double { side<0 ? taps.x:taps.y }
+
+    static func preview(_ a:Pose) -> Travel {
+        let walking = [.walk,.drag,.run].contains(a.action)
+        let waking = a.action == .wake ? 1-ease(a.u*2.8):0
+        let down = a.action == .lieDown ? ease(a.u*1.65):0
+        let lettingGo = a.action == .release ? 1-ease(a.u*3):0
+        let tap = stroke(a.action,a.u)
+        return Travel(cycle:a.u,weight:walking ? 1:0,fast:a.action == .run ? 1:0,
+                      grip:a.action == .drag ? 1:lettingGo,
+                      sit:a.action == .sit ? ease(a.t*2.6) : a.action == .sleep ? 1:max(waking,down),
+                      asleep:a.action == .sleep ? ease(a.t*1.65):waking,
+                      rest:a.action == .sleep ? 1:max(waking,down),
+                      brace:a.action == .hold ? 1:0,
+                      tension:a.action == .drag ? 0.74+0.19*sin(a.phase):lettingGo,
+                      extensionPhase:a.action == .run ? 1:0,
+                      recoil:a.action == .release ? sin(.pi*a.u):0, taps:tap.paws,
+                      anticipation:tap.wind, impact:tap.hit)
+    }
+    private static func ease(_ x:Double) -> Double {
+        let t = min(1,max(0,x))
+        return t*t*(3-2*t)
+    }
+}
+
+enum Gait: CaseIterable {
+    case gallop, bound, trot, amble, scurry, canter
+    // Forefoot delay, lateral separation, contact fraction, reach, lift.
+    private var timing:(front:Double, stagger:Double, stance:Double, reach:Double, height:Double) {
+        switch self {
+        case .gallop: return (0.48,0.095,0.255,12.5,12)
+        case .bound:  return (0.48,0.028,0.24,11.5,13)
+        case .trot:   return (0.50,0.50,0.39,10.5,9)
+        case .amble:  return (0.37,0.50,0.54,8.2,5.2)
+        case .scurry: return (0.47,0.50,0.43,8.0,7)
+        case .canter: return (0.37,0.14,0.28,12,11)
+        }
+    }
+    var suspension:Double {
+        switch self {
+        case .bound: return 1.25
+        case .gallop,.canter: return 1
+        case .scurry,.trot: return 0.36
+        case .amble: return 0.08
+        }
+    }
+
+    struct Step {
+        var z:Double
+        var y:Double
+        var toe:Double
+    }
+    func foot(_ travel:Travel,_ front:Bool,_ side:Double) -> Step {
+        func trace(_ offset:Double,_ stance:Double,_ reach:Double,_ height:Double) -> Step {
+            let x = travel.cycle-offset
+            let t = x-floor(x)
+            // The paw sweeps back at constant ground speed, then lifts and
+            // matches that same velocity at either end of the recovery arc.
+            if t<stance { return Step(z:reach*(1-2*t/stance),y:0,toe:0) }
+            let q = (t-stance)/(1-stance)
+            let slope = -2*(1-stance)/stance
+            let swing = q*q*(3-2*q)
+            let z = 2*swing-1+slope*q*(1-q)*(1-2*q)
+            let dig = sin(Double.pi*q)
+            let lift = pow(max(0,dig),1.45)*(1+0.32*cos(Double.pi*q))
+            return Step(z:reach*z,y:height*lift,toe:dig*sin(2*Double.pi*q))
+        }
+        let sideOffset = side>0 ? 0.5:0
+        let walk = trace((front ? 0.24:0)+sideOffset,0.62,7.5,5.8)
+        let g = timing
+        let run = trace((front ? g.front:0)+(side>0 ? g.stagger:0),g.stance,g.reach,g.height)
+        func mix(_ a:Double,_ b:Double) -> Double { (a+(b-a)*travel.fast)*travel.weight }
+        // Add lift only in the interval with no supporting paws.
+        let airStart = g.stance+g.stagger
+        let window = max(0.001,g.front-airStart)
+        let airborne = max(0,min(1,(travel.cycle-airStart)/window))
+        let rise = airborne > 0 && airborne < 1 && window > 0.05 ? pow(sin(.pi*airborne),2)*2.2*suspension : 0
+        return Step(z:mix(walk.z,run.z),y:mix(walk.y,run.y+rise),toe:mix(walk.toe,run.toe))
+    }
+}
+
+// A common impulse travels through the pelvis, spine, neck and extremities.
+// Distinct timing at each attachment prevents rigid, simultaneous movement.
+struct Gesture {
+    let stretch,hold,pull,release,fall,rest,look,breath:Double
+    let spin:Double
+    init(_ a:Pose,_ t:Travel) {
+        func smooth(_ u:Double)->Double { let q = min(1,max(0,u)); return q*q*(3-2*q) }
+        func beat(_ low:Double,_ high:Double)->Double {
+            let x = smooth((a.u-low)/(high-low))
+            return pow(sin(x*Double.pi),2)
+        }
+        stretch = a.action == .stretch ? smooth(a.u/0.32)*(1-smooth((a.u-0.64)/0.36)):0
+        hold = t.brace*(0.92+0.08*sin(5*a.time))
+        pull = t.tension
+        release = (a.action == .release ? beat(0.02,0.72):0)+0.25*t.recoil
+        fall = a.action == .dizzy ? smooth((a.u-0.48)/0.2)*(1-smooth((a.u-0.8)/0.2)):0
+        spin = a.action == .dizzy ? 4*Double.pi*smooth(a.u/0.64)+fall*1.22:a.phase-sin(a.phase)
+        rest = max(t.rest,t.asleep)
+        look = 0.13*hold+0.17*stretch+0.1*release-0.08*pull
+        breath = sin(3.2*a.time)
+    }
+}
+
+// Signed wheel travel. A flick finishes on a whole turn. Reversing brakes
+// through zero angular velocity at the current pose, even during momentum.
+struct RollClock {
+    private var last = 0.0
+    private var turns = 0.0
+    private var rate = 0.0
+    private var goal = 0.0
+    private var direction = 1.0
+    var phase:Double { turns-floor(turns) }
+    var active:Bool { turns != goal }
+    mutating func push(_ delta:Double,at now:Double) {
+        advance(now)
+        let sign = delta>0 ? 1.0:-1.0
+        if !active {
+            turns = 0
+            goal = sign
+            rate = sign
+        } else if direction != sign {
+            goal = sign>0 ? ceil(turns):floor(turns)
+            if abs(goal-turns)<0.16 { goal += sign }
+        } else if abs(goal-turns)<0.15 {
+            goal += sign
+        }
+        last = now
+        direction = sign
+    }
+    mutating func advance(_ now:Double) {
+        guard active && now>last else { return }
+        let dt = now-last
+        last = now
+        let decay = exp(-dt/0.034)
+        let step = direction*dt+(rate-direction)*0.034*(1-decay)
+        rate = direction+(rate-direction)*decay
+        turns += step/Action.scroll.duration
+        if (goal-turns)*direction<=0 { turns = goal }
+    }
+}
+
+// A roll about a horizontal axis oblique to the camera. The elevation changes
+// as the belly comes into view. Use the same angle and timing on the Metal rig.
+struct FloorRoll {
+    let angle, tuck, drift, squash:Double
+    static let oblique = -0.72
+    init(_ a:Pose) {
+        let w = a.action == .scroll ? a.phase:0
+        let envelope = 0.5-0.5*cos(w)
+        angle = w-0.79*sin(w)
+        tuck = min(1,envelope*1.75)
+        drift = -10*sin(w)*min(1,envelope*5)
+        squash = 0.085*pow(sin(w),4)+0.055*envelope
+    }
+}
