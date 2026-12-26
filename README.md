@@ -46,7 +46,7 @@ The installer builds from source, runs the checks and opens `~/Applications/Poin
 - Scroll to tuck down and roll sideways at an angle. Keep scrolling to turn continuously, reverse to brake and roll the other way, or stop to land upright.
 - Type in a supported text field with Accessibility enabled and your pal perches on its top edge with a tiny keyboard. Their paws speed up and slow down with you. Pause after a burst for hearts. Move the pointer, click or scroll to bring it back immediately. It returns on its own after a short pause.
 - Click for a tap with the closer paw, right-click for a side reach or middle-click for a raised paw. Hold still for a little over a second and release for hearts.
-- Drag a file or text to carry a tiny page. On other drags, your pal rolls a favorite toy. The cats have yarn, Bunny has a radish, Eevee has an acorn, Shiba has a tennis ball, Otter has a shell, Clover has a strawberry, Puddle has a beach ball and Biscuit has a cookie.
+- Drag a file or text to carry a tiny page. On other drags, your pal rolls a favorite toy. The cats have yarn, Bunny has a radish, Eevee has an acorn, Shiba has a tennis ball, Gastly has a tiny moon, Clover has a strawberry, Puddle has a beach ball and Biscuit has a cookie.
 - Change direction to turn while walking. Fast sweeps keep the pal with the pointer.
 - Shake the pointer gently for a hop and turn. A wider, faster shake sends the pal spinning onto its side before it gets up.
 - Adjust the Mac’s output volume to see a tiny level meter and a listening reaction. Muting shows a cross. Availability depends on the audio device. The pal waits during slower app launches. With existing Accessibility access, it can also notice when the foreground app reports it is busy or stops responding.

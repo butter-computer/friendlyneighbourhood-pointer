@@ -1,4 +1,4 @@
-import { RollClock } from './gestures.js?v=pets2'
+import { RollClock } from './gestures.js?v=pets3'
 
 // Only time intervals enter the demo. No characters or input values are stored.
 export class TypingTempo {
@@ -52,7 +52,7 @@ export function gallery(pets, reduced) {
     if (!sheets.has(id)) {
       const image = new Image()
       image.decoding = 'async'
-      image.src = './assets/pals/' + id + '-demo.webp'
+      image.src = './assets/pals/' + id + '-demo.webp?v=pets3'
       sheets.set(id, image)
       image
         .decode()

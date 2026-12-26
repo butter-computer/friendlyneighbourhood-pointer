@@ -95,7 +95,7 @@ struct Travel {
                       grip:a.action == .drag ? 1:lettingGo,
                       sit:a.action == .loading ? 0.74 : a.action == .sit ? ease(a.t*2.6) : a.action == .sleep ? 1:max(waking,down),
                       asleep:a.action == .sleep ? ease(a.t*1.65):waking,
-                      rest:a.action == .scroll ? 0.78:a.action == .sleep ? 1:max(waking,down),
+                      rest:a.action == .scroll ? 1:a.action == .sleep ? 1:max(waking,down),
                       brace:a.action == .hold ? 1:0,
                       tension:a.action == .drag ? 0.74+0.19*sin(a.phase):lettingGo,
                       extensionPhase:a.action == .run ? 1:0,
@@ -241,11 +241,15 @@ struct RollClock {
     private var landing: (origin:Double, speed:Double, end:Double, duration:Double)?
     private(set) var active = false
     var phase:Double { turns-floor(turns) }
-    private var began = 0.0
+    private var began = 0.0, loweredAt = 0.0
+    private var displacement = 0.0
+    // Stay close to the hotspot. Travel once across the floor, then
+    // continue rolling in place until the wheel changes direction.
+    var slide:Double { 15*displacement*low }
     var low:Double {
         guard active else { return 0 }
         let left = landing.map { until+$0.duration-last } ?? 1
-        let x = min(1,max(0,min(last-began,left)/0.12))
+        let x = min(1,max(0,min(last-loweredAt,left)/0.12))
         return x*x*(3-2*x)
     }
 
@@ -253,9 +257,15 @@ struct RollClock {
         advance(now)
         let sign = delta > 0 ? 1.0:-1.0
         if !active {
+            displacement = 0
             began = now
+            loweredAt = now
             turns = 0
             rate = sign*1.35
+        } else if let stop = landing {
+            // Pick up at the current height if another wheel packet
+            // arrives while the pal is getting back on its feet.
+            loweredAt = now-min(0.12,until+stop.duration-now)
         }
         if direction != sign { boost = 0 }
         direction = sign
@@ -263,7 +273,7 @@ struct RollClock {
         active = true
         landing = nil
         last = now
-        until = now+0.115
+        until = max(now+0.115,began+0.125)
     }
     mutating func advance(_ now:Double) {
         guard active, now>last else { return }
@@ -272,7 +282,11 @@ struct RollClock {
             let speed = direction*(1.35+boost)
             let old = rate
             rate += (speed-rate)*(1-exp(-dt/0.039))
-            turns += dt*(old+rate)*0.5
+            // Lower the shoulders and lift the chin before pushing off.
+            let push = min(1,max(0,(last+dt*0.5-began-0.065)/0.055))
+            let delta = dt*(old+rate)*0.5*push*push*(3-2*push)
+            turns += delta
+            displacement = max(-1,min(1,displacement+delta*1.85))
             boost *= exp(-dt/0.115)
             last += dt
         }
@@ -280,8 +294,9 @@ struct RollClock {
         if landing == nil {
             let end = direction>0 ? ceil(turns):floor(turns)
             let gap = abs(end-turns)
-            let duration = min(0.48,1.55*gap/max(1,abs(rate)))
-            landing = (turns,rate,end,duration)
+            let duration = max(0.12,min(0.48,1.55*gap/max(1,abs(rate))))
+            let speed = direction*min(abs(rate),2.8*gap/duration)
+            landing = (turns,speed,end,duration)
         }
         guard let stop = landing else { return }
         last = now
@@ -294,7 +309,9 @@ struct RollClock {
         }
         let u = elapsed/stop.duration
         let gap = stop.end-stop.origin
+        let previous = turns
         turns = stop.origin+gap*u*u*(3-2*u)+stop.speed*stop.duration*u*(1-u)*(1-u)
+        displacement = max(-1,min(1,displacement+(turns-previous)*1.85))
         rate = 6*gap*u*(1-u)/stop.duration+stop.speed*(1-u)*(1-3*u)
     }
 }
@@ -302,7 +319,7 @@ struct RollClock {
 // The spine points slightly toward the viewer. Rolling around its length
 // keeps the screen-space motion lateral, independent of pointer heading.
 struct FloorRoll {
-    static let heading = 0.66
+    static let heading = 0.52
     let angle, tuck, drift, squash:Double
     let axis:Double
     init(_ a:Pose) {
@@ -320,7 +337,7 @@ struct FloorRoll {
         let envelope = 0.5-0.5*cos(w)
         angle = w
         tuck = 1-pow(1-envelope,3)
-        drift = -9*sin(w)
+        drift = 0
         squash = 0.035*pow(sin(w),4)+0.038*envelope
     }
 }

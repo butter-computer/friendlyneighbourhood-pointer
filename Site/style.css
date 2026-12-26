@@ -221,7 +221,7 @@ button:active,
   --heart: 0em;
   --tilt: 5deg;
 }
-.photo[data-photo='otter-1'] {
+.photo[data-photo='dex-092'] {
   --x: 52%;
   --base: 64%;
   --heart: 0.135em;
@@ -263,13 +263,13 @@ button:active,
 [data-photo='puddle'] img {
   width: 1040%;
   left: -19%;
-  top: -7.5%;
+  top: -10.5%;
   --loop: 1.1s;
 }
-[data-photo='otter-1'] img {
-  width: 1230%;
-  left: -34%;
-  top: -23.9%;
+[data-photo='dex-092'] img {
+  width: 1190%;
+  left: -24%;
+  top: -23%;
   --loop: 2.3s;
 }
 [data-photo='dex-133'] img {

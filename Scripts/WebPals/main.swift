@@ -26,7 +26,7 @@ func sheet(_ pal: Pal, _ suffix: String, _ side: Int, _ columns: Int, _ rows: In
 }
 
 let webPals = catalog
-let headliners = ["soot","puddle","otter-1","dex-133"]
+let headliners = ["soot","puddle","dex-092","dex-133"]
 let perchesOnly = CommandLine.arguments.contains("--perches-only")
 if !perchesOnly {
     writePNG(bitmap(144*webPals.count,144) { pen in
@@ -55,7 +55,7 @@ func demo(_ pal:Pal,_ row:Int,_ u:Double) -> Pose {
         var keys = KeyBeats()
         keys.strike(0)
         if u>=0.5 { keys.strike(0.22) }
-        return keys.pose(u*0.44,pal,1)
+        return keys.pose(u*0.44,pal,1,clock:0.5+0.12*sin(2 * .pi*u))
     case 2: return .sample(.scroll,u,angle:FloorRoll.heading)
     case 3: return .sample(.sleep,u,angle:0.45)
     case 4:
@@ -143,8 +143,7 @@ for pal in webPals {
     // Each pal demonstrates a different interaction above the wordmark.
     // Sample a whole number of cycles so the last stride flows into the first.
     if headliners.contains(pal.id) {
-        sheet(pal, "perch", 256, 8, 8) { x, y in
-            let u = Double(y*8+x)/64
+        func perch(_ u: Double) -> (Pose,Double) {
             switch pal.id {
             case "soot":
                 let t = u*3
@@ -152,12 +151,14 @@ for pal in webPals {
                 for strike in [0.03,0.25,0.46,0.68,1.03,1.22,1.83,2.05,2.27,2.5] where strike<=t {
                     keys.strike(strike)
                 }
-                return (keys.pose(t,pal,1),114)
+                return (keys.pose(t,pal,1,clock:1.65-1.5*cos(2 * .pi*u)),114)
             case "puddle":
                 return (grip(4,u,true),114)
-            case "otter-1":
-                let t = min(1,max(0,(u-0.09)/0.82))
-                return (.sample(.scroll,t*t*(3-2*t),angle:FloorRoll.heading),136)
+            case "dex-092":
+                // One uninterrupted rotation with a soft change of speed
+                // across the seam. Keep the first and last velocities equal.
+                let turn = u - 0.46*sin(2 * .pi*u)/(2 * .pi)
+                return (.sample(.scroll,turn,angle:FloorRoll.heading),136)
             case "dex-133":
                 // Integrate speed over the loop instead of resetting phase when
                 // the gait changes. Four steps, with the sprint in the middle.
@@ -171,6 +172,18 @@ for pal in webPals {
             default: fatalError("Missing wordmark animation for " + pal.id)
             }
         }
+        sheet(pal, "perch", 256, 8, 8) { x, y in
+            perch(Double(y*8+x)/64)
+        }
+        // Check the virtual endpoint, without storing a duplicate frame.
+        func endpoint(_ u:Double) -> Data {
+            let (sample,extent) = perch(u)
+            return bitmap(256,256) { draw(pal,$0,sample,0,0,256,extent) }.dataProvider!.data! as Data
+        }
+        let start = endpoint(0), end = endpoint(1)
+        let error = zip(start,end).reduce(0) { $0 + abs(Int($1.0)-Int($1.1)) }
+        print("Loop seam",pal.name,error)
+        precondition(error < 256*4, "Wordmark loop jumps for "+pal.name)
     }
     if perchesOnly { continue }
     sheet(pal, "walk", 120, 32, 20) { x, y in

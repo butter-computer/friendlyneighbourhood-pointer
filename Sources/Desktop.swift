@@ -133,7 +133,8 @@ final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopove
         endTyping()
         if e.type == .scrollWheel {
             let vertical = e.scrollingDeltaY
-            motion.scroll(vertical != 0 ? vertical:e.scrollingDeltaX,now,momentum:!e.momentumPhase.isEmpty)
+            // Match the browser wheel convention. Scrolling down rolls right.
+            motion.scroll(vertical != 0 ? -vertical:-e.scrollingDeltaX,now,momentum:!e.momentumPhase.isEmpty)
         }
         else {
             if e.type == .leftMouseDown { dragItem.begin() }
@@ -361,7 +362,7 @@ extension Desktop {
             let wheel = CGEvent(scrollWheelEvent2Source:nil,units:.pixel,wheelCount:1,wheel1:delta,wheel2:0,wheel3:0)!
             process(NSEvent(cgEvent:wheel)!)
             let sample = motion.frame(now+Action.scroll.duration*0.25,point,held:false)
-            precondition(sample.action == .scroll && (delta > 0 ? sample.u<0.5 : sample.u>0.5))
+            precondition(sample.action == .scroll && (delta < 0 ? sample.u<0.5 : sample.u>0.5))
         }
         print("Both signed AppKit wheel events passed")
         for i in catalog.indices {

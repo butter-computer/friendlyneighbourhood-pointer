@@ -56,7 +56,7 @@ struct PointerAnchor {
             let rear = ease(-dz)
             x = natural+(contact-natural)*ball.lift
             // Lower the beach ball below Puddle's beak without changing tap height.
-            let ballDrop = pal.id == "puddle" ? 4.0*ball.lift:0
+            let ballDrop = pal.id == "puddle" ? 6.5*ball.lift:0
             y = home.1+ballDrop-(pocket ? 1.5:2.4)*stride+(pocket ? 0:3)*(1-abs(side))
                 - ball.lift*(2.475*ball.side*dx+rear*(pocket ? 8:12))
         } else if pocket {
@@ -156,7 +156,7 @@ struct GroundTrack {
         effort += (drive-effort)*(1-exp(-dt*(drive>effort ? 24:20)))
         tr.weight = max(min(tr.weight,0.28),effort)
         let compact = pal.id == "biscuit" || pal.id == "puddle"
-        let short = ["dex-133","shiba-1","otter-1"].contains(pal.id)
+        let short = ["dex-133","shiba-1"].contains(pal.id)
         let span:Double = compact ? 26 : short ? 28:32
         let sprint:Double = compact ? 54 : short ? 68:84
         run = min(1,max(0,run + dt*(sprinting ? 4.2:-4.8)))

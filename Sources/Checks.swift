@@ -314,6 +314,18 @@ func checkRolls() {
         for direction in [1.0,-1.0] {
             let m = Motion()
             _ = m.frame(0,origin,held:false)
+            var stroke = RollClock()
+            stroke.push(direction*40,at:0)
+            stroke.advance(0.060)
+            precondition(stroke.low>0 && stroke.phase==0)
+            stroke.advance(0.135)
+            precondition(stroke.low==1 && stroke.slide*direction>0)
+            stroke.advance(0.55)
+            let height = stroke.low
+            stroke.push(direction*12,at:0.55)
+            precondition(abs(stroke.low-height)<1e-8)
+            stroke.advance(1.6)
+            precondition(stroke.slide==0)
             m.scroll(0,0.001)
             m.scroll(1,0.002,momentum:true)
             precondition(m.frame(0.003,origin,held:false).action == .idle)
@@ -366,8 +378,8 @@ func checkRolls() {
         for i in 0..<60 {
             let a = Pose.sample(.scroll,Double(i)/60,angle:yaw)
             let roll = FloorRoll(a)
-            precondition(abs(roll.angle-a.phase)<0.00001 && abs(roll.drift)<=9)
-            precondition(abs(roll.axis+0.66)<0.00001)
+            precondition(abs(roll.angle-a.phase)<0.00001 && roll.drift == 0)
+            precondition(abs(roll.axis+FloorRoll.heading)<0.00001)
         }
     }
     for hz in [30,60,120] {

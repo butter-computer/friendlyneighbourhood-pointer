@@ -1,5 +1,5 @@
 import { Motion, clamp, damp, loop } from './motion.js'
-import { RollClock, Pinwheel, tapDuration, tapFrame, reachFrame } from './gestures.js?v=pets2'
+import { RollClock, Pinwheel, tapDuration, tapFrame, reachFrame } from './gestures.js?v=pets3'
 
 // [first row, frame count, duration in ms, extent in model points]
 const rest = {
@@ -72,7 +72,7 @@ export function playground(arena, switchPhoto) {
   function prepare(id, key) {
     const image = new Image()
     image.decoding = 'async'
-    const version = '?v=pets2'
+    const version = '?v=pets3'
     image.src = `./assets/pals/${id}-${key}.webp${version}`
     return image
   }
@@ -100,7 +100,7 @@ export function playground(arena, switchPhoto) {
   // Use the visible portrait until the new pal's full sheet is decoded,
   // so a fast drop never leaves the old pal holding its file.
   const portraits = new Image()
-  portraits.src = './assets/pals/picker.webp?v=pets2'
+  portraits.src = './assets/pals/picker.webp?v=pets3'
   let pendingPhoto
   function select(member, index) {
     if (pal === member) return
@@ -301,8 +301,9 @@ export function playground(arena, switchPhoto) {
       (2.64 + 0.5 * clamp((80 - (w - target.x) / scale) / 70, 0, 1)) * upper * upper * (3 - 2 * upper)
     const c = Math.cos(angleOffset),
       s = Math.sin(angleOffset)
-    const cx = target.x - scale * (offsetX * c - offsetY * s)
-    const cy = target.y - scale * (offsetY * c + offsetX * s)
+    const slide = reduced.matches || drag ? 0 : action?.roll?.slide ?? 0
+    const cx = target.x - scale * ((offsetX - slide) * c - offsetY * s)
+    const cy = target.y - scale * (offsetY * c + (offsetX - slide) * s)
     const half = canvas.width / 2
     canvas.style.transform = `translate3d(${cx - half}px,${cy - half}px,0) rotate(${angleOffset}rad) scale(${(164 * scale) / canvas.width})`
     if (!reduced.matches) {

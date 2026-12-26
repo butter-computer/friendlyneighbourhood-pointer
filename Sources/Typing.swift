@@ -154,15 +154,18 @@ struct KeyBeats {
             if left.start<=right.start { left = stroke } else { right = stroke }
         }
     }
-    func pose(_ now:Double,_ pal:Pal,_ strength:Double) -> Pose {
+    func pose(_ now:Double,_ pal:Pal,_ strength:Double,clock:Double? = nil) -> Pose {
         let l = left.pressure(now)*strength, r = right.pressure(now)*strength
         let pressure = max(l,r)
-        var a = Pose(action:.idle,time:now,t:now,u:now.truncatingRemainder(dividingBy:3)/3,
+        var a = Pose(action:.idle,time:clock ?? now,t:now,u:now.truncatingRemainder(dividingBy:3)/3,
                      dx:0,dy:1,speed:0)
-        a.travel = Travel(sit:0.58*strength,taps:SIMD2(l,r)*0.48,
+        a.travel = Travel(sit:pal.id=="dex-092" ? 0:0.58*strength,taps:SIMD2(l,r)*0.48,
                           impact:pressure*0.52,lean:(l-r)*0.18)
         a.gaze = SIMD2(0.095*(r-l),-0.10*strength-0.09*pressure)
         a.typing = TypingPaws(left:l,right:r,amount:strength)
+        if pal.id=="dex-092" {
+            a.reach = Reach(x:10*(r-l),y:31,amount:strength*(0.36+0.64*pressure))
+        }
         let pause = now-last
         if celebrate && pause>0.35 && pause<1.20 && strength>0.9 {
             a.love = (pause-0.35)/0.85

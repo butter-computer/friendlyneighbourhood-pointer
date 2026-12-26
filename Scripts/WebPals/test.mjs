@@ -8,8 +8,10 @@ const assets = new URL('../../Site/assets/pals/', import.meta.url)
 const pals = JSON.parse(readFileSync(new URL('pals.json', assets)))
 assert.deepEqual(
   pals.map((p) => p.id),
-  ['dex-133', 'bunny-2', 'soot', 'snow', 'puddle', 'clover', 'biscuit', 'otter-1', 'shiba-1'],
+  ['dex-133', 'bunny-2', 'soot', 'snow', 'puddle', 'clover', 'biscuit', 'dex-092', 'shiba-1'],
 )
+assert.equal(pals.find((p) => p.id === 'puddle').toy, 'beach ball')
+assert.equal(pals.find((p) => p.id === 'dex-092').toy, 'moon')
 assert.equal(new Set(pals.map((p) => p.toy)).size, 9)
 for (const { id, paws } of pals) {
   function dimensions(name, width, height) {
@@ -19,7 +21,7 @@ for (const { id, paws } of pals) {
     assert.equal(1 + (size & 0x3fff), width)
     assert.equal(1 + ((size >>> 14) & 0x3fff), height)
   }
-  if (['soot', 'puddle', 'otter-1', 'dex-133'].includes(id)) dimensions('perch', 2048, 2048)
+  if (['soot', 'puddle', 'dex-092', 'dex-133'].includes(id)) dimensions('perch', 2048, 2048)
   dimensions('demo', 16 * 180, 2 * 180 * demos.length)
   dimensions('toy', 112, 112)
   dimensions('roll', 32 * 124, 16 * 124)
@@ -46,6 +48,18 @@ assert.ok(Math.abs(quickKeys.duration - 205) < 1)
 for (const hz of [30, 60, 90, 120, 144]) {
   const dt = 1 / hz
   for (const dir of [-1, 1]) {
+    const stroke = new RollClock()
+    stroke.push(dir * 40, 0)
+    stroke.advance(60)
+    assert.ok(stroke.low > 0 && stroke.phase === 0)
+    stroke.advance(135)
+    assert.ok(stroke.low === 1 && stroke.slide * dir > 0)
+    stroke.advance(550)
+    const height = stroke.low
+    stroke.push(dir * 12, 550)
+    assert.ok(Math.abs(stroke.low - height) < 1e-8)
+    stroke.advance(1600)
+    assert.equal(stroke.slide, 0)
     const roll = new RollClock()
     for (let i = 0; i < 3 * hz; i++) {
       const t = (i * 1000) / hz,

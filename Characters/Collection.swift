@@ -14,6 +14,6 @@ let catalog = [
     pick(family_softpocketpets,"puddle"),
     pick(family_softplush,"clover"),
     pick(family_softpocketpets,"biscuit"),
-    pick(family_softotter,"otter-1","Otter"),
+    pick(family_softpokeghost,"dex-092"),
     pick(family_softdog,"shiba-1","Shiba")
 ]

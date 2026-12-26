@@ -1,11 +1,11 @@
-import { icon, toy, pinwheel } from './art.js?v=pets2'
-import { playground } from './play.js?v=pets2'
-import { demos, gallery } from './demos.js?v=pets2'
+import { icon, toy, pinwheel } from './art.js?v=pets3'
+import { playground } from './play.js?v=pets3'
+import { demos, gallery } from './demos.js?v=pets3'
 
 const repo = 'https://github.com/butter-computer/friendlyneighbourhood-pointer'
 const prompt = `Install Friendly Neighbourhood Pointer on my Mac from ${repo}. Follow agentinstall.md, explain any permission prompts and verify that the high-five cat opens the menu bar picker.`
-const list = await fetch('./assets/pals/pals.json?v=pets2').then((r) => r.json())
-const featured = ['soot', 'puddle', 'otter-1', 'dex-133']
+const list = await fetch('./assets/pals/pals.json?v=pets3').then((r) => r.json())
+const featured = ['soot', 'puddle', 'dex-092', 'dex-133']
 const byId = (id) => list.find((p) => p.id === id)
 const $ = (s) => document.querySelector(s)
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
@@ -14,7 +14,7 @@ function portrait({ id, name }) {
   return `<button type="button" class="toy photo ${featured.includes(id) ? '' : 'guest'}" data-photo="${id}" aria-label="Choose ${name}" aria-pressed="false">
     <span class="mount">
       <span class="print"><span class="caption">${name}</span></span>
-      <span class="crop">${featured.includes(id) ? `<img src="assets/pals/${id}-perch.webp" alt="" draggable="false">` : '<canvas width="180" height="180"></canvas>'}</span>
+      <span class="crop">${featured.includes(id) ? `<img src="assets/pals/${id}-perch.webp?v=pets3" alt="" draggable="false">` : '<canvas width="180" height="180"></canvas>'}</span>
       <span class="favorite">${icon('love')}</span>
     </span>
   </button>`
@@ -107,7 +107,7 @@ function choose(id) {
   for (const picture of document.querySelectorAll('.photo,.pet'))
     picture.setAttribute('aria-pressed', String((picture.dataset.photo ?? picture.dataset.id) === id))
   const ball = $('[data-toy="ball"]')
-  ball.querySelector('img').src = './assets/pals/' + id + '-toy.webp'
+  ball.querySelector('img').src = './assets/pals/' + id + '-toy.webp?v=pets3'
   ball.setAttribute('aria-label', 'Drag ' + member.toy)
   $('#notice').textContent = member.name + ' selected'
 }

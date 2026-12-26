@@ -53,7 +53,10 @@ struct PocketRig {
         let sleep = t.asleep, rest = t.sit
         let turn = atan2(a.dx,a.dy)*(1-rest)
         let direction = turn + g.spin + 0.15*g.sway
-        let scene = Scene(p,direction,a)
+        // A hovering orb has no spine to act as a pivot. Keep the
+        // face, mist and body on the same axle through the orb itself.
+        let orb = hover>0 && act == .scroll
+        let scene = Scene(p,direction,orb ? nil:a)
         let yaw = atan2(scene.s,scene.c)
         scene.soften(t)
         let tuck = hover>0 ? 0:scene.tuck
@@ -65,6 +68,7 @@ struct PocketRig {
         let leap = power ? window(0.13,0.84):0
         let compression = power ? window(0,0.13)+window(0.84,1):0
         let lift = 8*g.skip+2.4*g.nod + leap*10 + 6*g.release + (act == .wake ? 5*a.pulse:0)
+        let recline = orb ? 0:g.rest
         let bodyFloat = hover*(1-rest)*(1+0.22*sin(time*3.8))
         let breath = 0.75*sin(time*(2.64-sleep*0.92))
         let impact = -cos(2*phase-1.4)
@@ -76,15 +80,15 @@ struct PocketRig {
         let base = lift-load+bodyFloat+breath-2.2*t.settling-3*compression
         let hipY = height+base+bounce+(belly-height)*rest+quadWeight*(4.9-3.5*sin(phase))
         let hip = V(-1.75*g.sway-t.bank*2+sin(phase)*t.weight,hipY,-lean-arch-4*g.pull-2*g.hold)
-        let rise = -5*tuck+spine*(1-0.82*g.rest-quadWeight)-press*1.5+3*g.stretch-1.4*g.hold
-        let fore = 2.0+lean*(quad ? 2.14:1.35)+g.rest*6+6*g.pull+5*g.hold-3*g.stretch
+        let rise = -5*tuck+spine*(1-0.82*recline-quadWeight)-press*1.5+3*g.stretch-1.4*g.hold
+        let fore = 2.0+lean*(quad ? 2.14:1.35)+recline*6+6*g.pull+5*g.hold-3*g.stretch
         let chest = hip+V(4*g.sway+t.bank*3,rise+0.36*breath+quadWeight*3*sin(phase)+arch,fore+3*arch)
         let body = SoftPart(a:a,scene:scene,center:hip,size:V(repeating:1),yaw:0,pitch:atan2(chest.y-hip.y,fore)-Double.pi/2,roll:0)
-        let headY = -2.4*tuck+headRise*(1-g.rest)+g.rest*max(0,tall-belly)-run*1.5-quadWeight*2.4
-        let neck = chest+V(2*g.sway+t.bank*3,headY-0.4*bounce+0.8*breath-g.pull,2+lean*0.72+g.rest*8+t.extensionPhase*1.8-balance*(1+run))
+        let headY = -2.4*tuck+headRise*(1-recline)+recline*max(0,tall-belly)-run*1.5-quadWeight*2.4
+        let neck = chest+V(2*g.sway+t.bank*3,headY-0.4*bounce+0.8*breath-g.pull,2+lean*0.72+recline*8+t.extensionPhase*1.8-balance*(1+run))
         let tilt = 0.1*g.listen-0.25*g.sway+0.14*g.fall+0.05*sin(time*2.7)-t.lean*0.14-0.24*sleep+0.045*press*sin(yaw)
         let look = a.gaze.x+0.32*g.listen+0.18*g.sway+0.095*sin(1.8*time)*(1-t.weight)+0.19*t.turnLag+0.42*sleep+0.055*(t.taps.y-t.taps.x)
-        let pitch = a.gaze.y+0.11-0.21*tuck+g.look+0.04*breath+0.09*arch+leap*0.14+0.1*g.nod
+        let pitch = a.gaze.y+0.11+(orb ? 0.24*g.rest:0)-0.21*tuck+g.look+0.04*breath+0.09*arch+leap*0.14+0.1*g.nod
         let head = SoftPart(a:a,scene:scene,center:neck,size:V(radius/18,tall/17,radius/18),yaw:look,pitch:pitch,roll:tilt)
         let blink = max(0,1-abs(time.truncatingRemainder(dividingBy:3.52)-2.11)*12)
         let closed = max(sleep,blink,tuck,g.fall,act == .gentle ? a.pulse:0)
@@ -162,7 +166,7 @@ struct PocketRig {
             scene.skin(elbow,palm,hand,hand*0.91,arm)
             handArt?(f,side,joint,elbow,palm)
         }
-        scene.onFloor(hover>0 ? height+hover+spine+headRise:height+spine*0.6,hover:hover>0) {
+        func paint() {
             details(f)
             if faceArt == nil && portrait == nil && act == .volume && scene.c>0.4 { head.oval(0,-6,16.7,2.1,3.7*a.pulse+0.1,1,"B03758") }
 
@@ -175,6 +179,14 @@ struct PocketRig {
                 if arms { carried?.draw(p,coat:handColor ?? fur) }
                 if a.bones { scene.skeleton() }
             }
+        }
+        if orb {
+            let pivot = scene.project(neck)
+            p.group(pivot.x,pivot.y+7*g.rest,a.phase) {
+                p.group(-pivot.x,-pivot.y) { paint() }
+            }
+        } else {
+            scene.onFloor(hover>0 ? height+hover+spine+headRise:height+spine*0.6,hover:hover>0,paint)
         }
         if !a.effects { return }
         if power { special(p,f) }

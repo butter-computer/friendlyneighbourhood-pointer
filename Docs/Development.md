@@ -59,7 +59,7 @@ Serve the checked-in site from the repository root. It runs without a package in
 python3 -m http.server 4173 --bind 127.0.0.1 --directory Site
 ```
 
-Open [Pawsy](http://127.0.0.1:4173/). The whole page is interactive. Black Cat, Puddle, Otter and Eevee perch on the wordmark. Hover or tab to reveal a portrait. Click, tap or press Enter to select a pal. You can also drag a portrait anywhere on the page to carry a file and switch pals on release. Press Escape to cancel. A heart marks the current pal. Drag the selected pet’s toy and the folder to move them, scroll in either direction to spin the pinwheel and roll your pal, or draw a circle and pause for hearts. Keyboard controls include arrows for movement, Space to tap, R to roll and H for hearts.
+Open [Pawsy](http://127.0.0.1:4173/). The whole page is interactive. Black Cat, Puddle, Gastly and Eevee perch on the wordmark. Hover or tab to reveal a portrait. Click, tap or press Enter to select a pal. You can also drag a portrait anywhere on the page to carry a file and switch pals on release. Press Escape to cancel. A heart marks the current pal. Drag the selected pet’s toy and the folder to move them, scroll in either direction to spin the pinwheel and roll your pal, or draw a circle and pause for hearts. Keyboard controls include arrows for movement, Space to tap, R to roll and H for hearts.
 
 The four loops on the wordmark use 64 frames each in an 8 × 8 grid. Run `Scripts/web-pals.sh --perches-only` to regenerate just these loops. The typing demo switches from a preset rhythm to the intervals between key presses. The site stores no typed characters. The page uses a self-hosted Latin subset of [Allo](https://github.com/joshpuckett/allo) with maximum rounding, optical size 20 and variable weight.
 

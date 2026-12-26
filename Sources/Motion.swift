@@ -212,9 +212,10 @@ final class Motion {
         let moving = now-lastMove < 0.065 && ![.sleep,.sit,.lieDown,.stretch,.scroll,.dizzy,.special,.gentle].contains(action)
         travel.advance(dt:dt,speed:velocity,turn:steering/12,moving:moving,active:action,progress:t/action.duration)
         let f = t/action.duration
-        if action == .scroll { travel.rest = wheel.low*0.78 }
+        if action == .scroll { travel.rest = wheel.low }
         var pose = Pose(action:action,time:now,t:t,u:action == .scroll ? wheel.phase : action.loops ? f-floor(f) : min(1,f),
                     dx:sin(angle),dy:cos(angle),speed:min(1,velocity/1100),travel:travel)
+        if action == .scroll { pose.rollOffset = wheel.slide }
         // A plain drag gets the selected pal’s toy. Give the drag pasteboard time
         // to offer an actual document or text before picking up the toy.
         let object:DragKind? = item ?? (action == .drag && t>0.14 ? .toy:nil)

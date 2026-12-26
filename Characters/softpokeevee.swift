@@ -125,15 +125,23 @@ private enum Eon: Int, CaseIterable {
             let y = top - 5 * flick - 3 * far - fast * (self == .jolteon ? 8 : 6) + 1.9 * beat
             let z = -6 - rake + 7 * far - 3 * flick
             let base = h.world(V(s * 10, 10, 3 * far))
-            let end = h.world(V(x, y, z))
+            // Keep the far pinna visible over the forehead. At full stride
+            // it lags the near ear but never folds down into the crown.
+            let lift = self == .eevee ? max(0,far) * (1-h.scene.tuck) : 0
+            let end = h.world(V(x, y + lift*(3+6*fast), z + lift*(3+4*fast)))
             let a = h.scene.project(base), b = h.scene.project(end)
             let d = max(1, hypot(b.x - a.x, b.y - a.y))
             let dx = (a.y - b.y) / d, dy = (b.x - a.x) / d
             let perp = h.scene.screenVector(dx,dy) * h.size.x
-            func point(_ t: Double, _ w: Double) -> V { base + (end - base) * t + perp * w }
+            func point(_ t: Double, _ w: Double) -> V {
+                let curve = self == .eevee ? s * (1.35 + 0.55 * beat) * sin(.pi*t) : 0
+                return base + (end - base) * t + perp * (w + curve)
+            }
             let depth = max((a.z + b.z) * 0.5, h.scene.project(h.center).z + 1)
             if h.a.bones { h.scene.links.append((base, end)) }
-            let lining = min(1, max(0, 1.5 * cos(yaw) - 0.82 * far))
+            let facing = self == .eevee ? 1.60*cos(yaw) - 0.04*far : 1.5*cos(yaw) - 0.82*far
+            let visible = min(1, max(0, facing))
+            let lining = self == .eevee ? visible*visible*(3-2*visible) : visible
             if self == .vaporeon {
                 let outer = h.world(V(x, y + 5, z - 3))
                 let low = h.world(V(s * 24, 2, -10 - rake))
@@ -163,7 +171,14 @@ private enum Eon: Int, CaseIterable {
             }
             leaf(0, 1, 1, coat, depth)
             if self == .umbreon { leaf(0.49, 0.71, 1, accent, depth + 0.1) }
-            else if lining > 0.01 { leaf(0.10, 0.88, 0.69 * lining, dark, depth + 0.1) }
+            else if lining > 0.01 {
+                // Shorten the inset as the ear turns edge-on so it never
+                // flashes as a long, hairline stroke.
+                let inset = self == .eevee ? 0.28*(1-lining) : 0
+                let pigment = self == .eevee ? dark + String(format:"%02X",Int(255*min(1,lining*2))) : dark
+                let inner = self == .eevee ? 0.35 + 0.34*lining : 0.69*lining
+                leaf(0.08+inset, 0.89-inset, inner, pigment, depth + 0.1)
+            }
             switch self {
             case .espeon:
                 h.taper((s * 12, -4, 1), (s * 25, -10, -4 - rake), 6.5, 0.7, coat)
@@ -204,7 +219,8 @@ private enum Eon: Int, CaseIterable {
             let ruff = water || flash ? "FFF7DF" : (fire ? "FFE6A2" : "FFE3B5")
             if self == .eevee || fire || water || flash {
                 let w = fire ? 1.08 : 0.96
-                p.group(-side * (6 + fast * 5), 11.2 - rear * 5, -0.22 * side, w, 1 - 0.42 * travel.asleep) {
+                let follow = self == .eevee ? 1.2*travel.weight*sin(phase-1.65) : 0
+                p.group(-side * (6 + fast * 5), 11.2 - rear * 5 + follow, -0.22 * side + 0.045*follow, w, 1 - 0.42 * travel.asleep) {
                     if flash {
                         p.poly([(-11,-5),(-24,-13),(-19,-3),(-27,0),(-18,5),(-21,12),(-10,9),
                                 (-9,17),(-3,12),(0,20),(5,10),(14,14),(12,7),(23,8),(17,1),
@@ -212,6 +228,24 @@ private enum Eon: Int, CaseIterable {
                     } else if water {
                         p.poly([(-10,-5),(-23,-9),(-20,-1),(-25,3),(-16,6),(-15,11),
                                 (-7,10),(0,14),(7,10),(15,11),(16,6),(24,3),(20,-1),(22,-8),(10,-4)],ruff)
+                    } else if self == .eevee {
+                        // One continuous ruff, with the weight of the chest
+                        // trailing the head by a fraction of a stride.
+                        let c = p.c
+                        c.move(to:.init(x:0,y:-9))
+                        c.addQuadCurve(to:.init(x:20,y:-6+swish),control:.init(x:14,y:-7))
+                        c.addQuadCurve(to:.init(x:16.5,y:1),control:.init(x:20,y:-2))
+                        c.addQuadCurve(to:.init(x:19,y:4),control:.init(x:17,y:3))
+                        c.addQuadCurve(to:.init(x:13,y:6),control:.init(x:17,y:6))
+                        c.addQuadCurve(to:.init(x:5,y:12),control:.init(x:11,y:12))
+                        c.addQuadCurve(to:.init(x:0,y:15+follow),control:.init(x:3,y:15))
+                        c.addQuadCurve(to:.init(x:-6,y:12),control:.init(x:-4,y:14))
+                        c.addQuadCurve(to:.init(x:-15,y:6),control:.init(x:-13,y:12))
+                        c.addQuadCurve(to:.init(x:-20,y:4),control:.init(x:-18,y:6))
+                        c.addQuadCurve(to:.init(x:-17,y:0),control:.init(x:-18,y:3))
+                        c.addQuadCurve(to:.init(x:-21,y:-6-swish),control:.init(x:-20,y:-2))
+                        c.addQuadCurve(to:.init(x:0,y:-9),control:.init(x:-13,y:-7))
+                        c.closePath(); c.setFillColor(p.color(ruff)); c.fillPath()
                     } else {
                         p.oval(0,1,17.5,11.5,ruff)
                         for s in [-1.0,1] {

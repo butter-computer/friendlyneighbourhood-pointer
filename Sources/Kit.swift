@@ -20,14 +20,16 @@ struct Pal {
         if pose.action == .special {
             clean = Pose(action:.idle,time:pose.time,t:pose.t,u:pose.u,dx:pose.dx,dy:pose.dy,speed:pose.speed,bones:pose.bones,travel:pose.travel)
         }
+        if clean.carry?.kind == .toy { clean.carry?.toy = toy }
         if clean.effects, let reach=clean.reach, clean.carry?.kind == .toy, id != "dex-092" {
-            clean.carry?.toy = toy
             clean.carry?.holdBall(at:reach,dx:clean.dx,dz:clean.dy)
             // The body itself masks the yarn on the back half of a turn.
             clean.carry?.ball(p)
         }
         clean.effects = false
-        render(p,clean)
+        if clean.rollOffset != 0 {
+            p.group(clean.rollOffset,0) { render(p,clean) }
+        } else { render(p,clean) }
         if pose.effects {
             pose.drawReaction(p)
             if let u = pose.love { CircleLove.draw(p,u) }
@@ -77,6 +79,7 @@ struct Pose {
     var action: Action
     let time, t, u, dx, dy, speed: Double
     // Local coordinates of the actual pointer in the rendered pose.
+    var rollOffset = 0.0
     var typing:TypingPaws?
     var reach:Reach?
     var plantedSide:Double?
@@ -97,7 +100,11 @@ struct Pose {
     var pulse: Double { sin(.pi*u) }
     static func sample(_ action:Action, _ u:Double = 0.22, angle:Double = 0.24) -> Pose {
         let t = u*action.duration
-        return Pose(action: action, time:t, t:t, u:u, dx:sin(angle), dy:cos(angle), speed:action == .run ? 1 : action == .walk ? 0.35 : 0)
+        // The web atlas wraps after one cycle. Only the live app has
+        // an independent, continuous breathing and ear-flick clock.
+        let periodic = action == .scroll || action == .walk || action == .run || action == .drag
+        let clock = periodic ? 0.5+0.09*sin(2*Double.pi*u) : t
+        return Pose(action: action, time:clock, t:t, u:u, dx:sin(angle), dy:cos(angle), speed:action == .run ? 1 : action == .walk ? 0.35 : 0)
     }
 }
 
@@ -170,7 +177,7 @@ extension Pal {
 enum DragKind { case file, text, toy }
 // The contact radius stays constant so swaps never move a paw or the cursor.
 enum RollingToy:String, CaseIterable {
-    case acorn, radish, yarn, lavenderYarn, beachBall, berry, cookie, shell, tennis
+    case acorn, radish, yarn, lavenderYarn, beachBall, berry, cookie, moon, tennis
     var label:String {
         switch self {
         case .lavenderYarn: return "lavender yarn"
@@ -232,15 +239,12 @@ enum RollingToy:String, CaseIterable {
             for (x,y,r) in [(-4.5,-4.0,1.6),(2,-5,2),(5,1.6,1.6),(-1,0.3,1.9),(-4,5,1.5),(1.8,6,1.3)] {
                 p.dot(x,y,r,"693923")
             }
-        case .shell:
-            p.oval(0,6,6.3,3.8,"EC8B6C","AC535D",1)
-            for i in -2...2 {
-                p.group(0,6,Double(i)*0.42) {
-                    p.oval(0,-8,3.9,i==0 ? 8:7.5,"FFB7A1","CF6367",0.94)
-                    p.line([(0,-6),(0,-11)],"FFF0D0",1.2)
-                }
+        case .moon:
+            disk("FFDD83","BD714A")
+            for (x,y,r) in [(-4.5,-3.2,2.4),(3,-5,1.5),(4,3.5,2.9),(-3,5.2,1.2)] {
+                p.dot(x,y+0.7,r,"FFF0AB")
+                p.dot(x,y,r,"EAAD54")
             }
-            p.dot(0,6,2.4,"FFF0CF")
         case .tennis:
             disk("BDDD49","668D29")
             for sign in [-1.0,1] {
@@ -259,7 +263,7 @@ extension Pal {
         case "puddle": return .beachBall
         case "clover": return .berry
         case "biscuit": return .cookie
-        case "otter-1": return .shell
+        case "dex-092": return .moon
         case "shiba-1": return .tennis
         default: return .yarn
         }

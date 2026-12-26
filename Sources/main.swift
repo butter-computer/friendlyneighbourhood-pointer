@@ -20,7 +20,7 @@ case "--test":
     checkClickFeedback()
     checkAnchors()
     checkDirectionalContacts()
-    precondition(catalog.map(\.id) == ["dex-133","bunny-2","soot","snow","puddle","clover","biscuit","otter-1","shiba-1"])
+    precondition(catalog.map(\.id) == ["dex-133","bunny-2","soot","snow","puddle","clover","biscuit","dex-092","shiba-1"])
     precondition(Set(catalog.map(\.toy)) == Set(RollingToy.allCases))
     precondition(catalog.allSatisfy { $0.power.isEmpty && $0.actions.count == 19 })
     validate(catalog,samples:32)

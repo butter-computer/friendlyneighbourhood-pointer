@@ -280,11 +280,13 @@ struct SoftRig {
         let pelvisLift = bounce*bound*(1.2-2.9*cos(phase-0.66)+2.25*extend)
         let shoulderLift = bounce*bound*(1.0-2.75*cos(phase-3.98)+2.35*extend)
         let clearance = profile ? max(0,rump+6.5-leg)*(0.50+0.50*active) + 1.75*fast : 0
-        let hipH = (leg+2*g.stretch-2*g.hold-2*g.pull+clearance+trot+pelvisLift+jump+0.45*breath-settling)*(1-rest)+(rump+0.3*breath)*rest
+        let low = k == .scroll ? g.rest : 0
+        let stance = (leg+2*g.stretch-2*g.hold-2*g.pull+clearance+trot+pelvisLift+jump+0.45*breath-settling)*(1-rest)+(rump+0.3*breath)*rest
+        let hipH = stance+(rump+0.4-stance)*low
         let shoulder = leg+clearance+1+shoulderLift-trot*0.67+jump+0.72*breath+rest*2-press*2-settling
         let dip = travel.impact*1.1+7*g.stretch+4*g.hold+2*g.pull+3*g.fall+2.5*scene.tuck
         let breastH = (shoulder-dip)*(1-g.rest)+(chest+breath*0.5)*g.rest
-        let length = back*(1-0.53*rest-0.25*tuck)*(1+0.09*hop+bound*(0.13*extend-0.045))
+        let length = back*(1-0.53*rest-0.25*tuck+low*(0.18+0.18*tuck))*(1+0.09*hop+bound*(0.13*extend-0.045))
         let wiggle = 2.3*g.sway + (active-0.65*fast)*1.45*sin(phase)
         let bank = travel.bank
         let hip = V(-wiggle-bank*1.5,hipH,-length-3*g.pull)
@@ -299,11 +301,11 @@ struct SoftRig {
         scene.skin(hip,mid,rump,0.89*(rump+chest)/2,fur)
         scene.skin(mid,collar,0.89*(rump+chest)/2,chest,fur)
         bodyArt(body)
-        let headH = breastH-3.6*scene.tuck+(head*0.83+2+neck)*(1-g.rest)+g.rest*(head*headY-chest+1)
+        let headH = breastH-3.6*scene.tuck+low*(2.4+2*tuck)+(head*0.83+2+neck)*(1-g.rest)+g.rest*(head*headY-chest+1)
         // The neck absorbs the shoulder's impact. The nose leads on turns.
         let headBob = 0.56*trot-0.4*shoulderLift+bound*sin(phase-2.7)
         let lean = fast*(4.2+1.2*extend) + 2.6*travel.settling+1.7*g.pull
-        let headCenter = V(2.7*g.sway+wiggle+doze*7+bank*5+2.5*scene.tuck*sin(a.phase),headH+headBob+press*0.8-lean,collar.z+5.5-3.0*scene.tuck+g.rest*2+lean*1.48+travel.extensionPhase)
+        let headCenter = V(2.7*g.sway+wiggle+doze*7+bank*5+2.5*scene.tuck*sin(a.phase),headH+headBob+press*0.8-lean,collar.z+5.5-3.0*scene.tuck+low*(3+3*tuck)+g.rest*2+lean*1.48+travel.extensionPhase)
         scene.support(hip,rump)
         scene.support(collar,chest)
         scene.support(headCenter,head*0.95)
@@ -311,7 +313,7 @@ struct SoftRig {
         scene.skin(collar,headCenter,chest*0.86,head*0.68,fur)
         let look = a.gaze.x+0.32*g.listen+0.18*g.sway+0.045*active*sin(phase)+0.09*(1-active)*sin(a.time*1.45)+doze*0.74
             + 0.20*travel.turnLag+0.055*(travel.taps.y-travel.taps.x)
-        let pitch = a.gaze.y+0.06-0.20*scene.tuck+g.look+0.045*breath+bound*0.097*sin(phase-1.2)-fast*0.04+0.12*hop+0.08*g.nod-doze*0.19
+        let pitch = a.gaze.y+0.06+low*(0.37+0.08*tuck)-0.20*scene.tuck+g.look+0.045*breath+bound*0.097*sin(phase-1.2)-fast*0.04+0.12*hop+0.08*g.nod-doze*0.19
         let tilt = 0.10*g.listen-0.25*g.sway+0.14*g.fall+0.041*sin(2.4*a.time)-0.3*doze-travel.lean*0.14+0.045*press*sin(yaw)
         let headPart = SoftPart(a:a,scene:scene,center:headCenter,size:V(head/18,head*headY/17,head/18),yaw:look,pitch:pitch,roll:tilt)
         scene.crown(headCenter,head*0.86,head*headY*0.92,fur)
@@ -398,7 +400,7 @@ struct SoftRig {
                 legChain(scene,root,foot,front,fur,step.toe)
             }
         }
-        scene.onFloor(leg+head*0.35) {
+        scene.onFloor((leg+head*0.35)*(1-low)+low*(head-1)) {
             p.group {
                 if profile {
                     scene.render(layerAt:scene.project(headCenter).z+19) {

@@ -15,7 +15,10 @@ function floorRoll(r, p, m) {
     const {axis,turn,tuck,squash} = p.floor;
     const a=axis+p.heading;
     r.spin.quaternion.setFromAxisAngle(new THREE.Vector3(Math.sin(a),0,-Math.cos(a)),turn);
-    r.settle(0.63*tuck);
+    const low=p.clip==='scroll' ? p.floor.low : 0;
+    r.settle(0.63*tuck+low*(1.35-0.55*tuck));
+    m.rot(r.body,0.58*low);
+    m.rot(r.head,-0.98*low);
     m.rot(r.head,0.20*tuck,0,0.09*Math.sin(turn));
     m.rot(r.armL,-0.6*tuck,0,-0.42*tuck);
     m.rot(r.armR,-0.6*tuck,0,0.42*tuck);
@@ -139,11 +142,11 @@ export function build(id) {
 }
 
 export function pose(id, action, phase, t, time, heading, live, vx, vy,
-                     side, x, y, reach, press, gripX, gripY, lift, happy, axis, turn, tuck, drift, squash, cycle, weight, speed, groundCycle, fast, crossStep=0, look=0, pitch=0) {
+                     side, x, y, reach, press, gripX, gripY, lift, happy, axis, turn, tuck, drift, squash, cycle, weight, speed, groundCycle, fast, crossStep=0, look=0, pitch=0, low=0) {
     const pet = pets[id], {a, meshes, blocks} = pet;
     const clip = ({lieDown:'lie',hold:'drag',release:'idle',loading:'load'})[action] || action;
     const dt = time-pet.last;
-    let cur = {clip,u:phase,t,floor:{axis,turn,tuck,drift,squash}}, move;
+    let cur = {clip,u:phase,t,floor:{axis,turn,tuck,drift,squash,low}}, move;
     if (live) {
         if (!(dt>0 && dt<=0.15)) {
             a.live = false;
