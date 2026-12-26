@@ -44,6 +44,17 @@ final class Motion {
         set(next, now, true)
         lockUntil = now+next.duration
     }
+    // System feedback never takes a planted paw away from a user gesture.
+    func systemEvent(_ now:Double,busy:Bool,volume:Bool) {
+        guard press == nil, lift == 0, ![.left,.right,.both,.drag,.hold,.release,.scroll,.dizzy,.gentle].contains(action) else { return }
+        if volume && (action != .volume || now-start > 0.46) {
+            trigger(.volume,now)
+        } else if busy && action != .volume && now-lastMove > 0.12 {
+            if action != .loading { trigger(.loading,now) }
+            lastInput = now
+            lockUntil = max(lockUntil,now+0.12)
+        }
+    }
     func down(_ button:Int, _ pos:CGPoint,_ now:Double) {
         plantedSide = nil
         press = button == 0 ? pos:nil
@@ -79,7 +90,7 @@ final class Motion {
         let travelDistance = hypot(stroke.x,stroke.y)
         if dist > 0.001 && (dist>0.5 || travelDistance>1.5) {
             if action == .sleep || action == .lieDown { trigger(.wake,now) }
-            if action == .stretch { lockUntil = now }
+            if action == .stretch || action == .loading || action == .volume { lockUntil = now }
             lastMove = now
             lastInput = now
             if travelDistance>2.6 {
@@ -87,7 +98,7 @@ final class Motion {
                 // of that foreshortening without a sudden flip at a diagonal.
                 target = atan2(0.72*stroke.x,stroke.y)
             }
-            if !held && action != .scroll && now >= nextShake {
+            if !held && press == nil && ![.scroll,.left,.right,.both,.release].contains(action) && now >= nextShake {
                 path.removeAll { now-$0.0 > 0.56 }
                 if path.isEmpty { path.append((now-dt,prev)) }
                 path.append((now,point))
@@ -103,6 +114,8 @@ final class Motion {
                 }
                 if changes>=3 && length>85 {
                     trigger(length>350 ? .dizzy : .gentle,now)
+                    steering = 0
+                    circles.reset()
                     path.removeAll(); nextShake = lockUntil+0.25
                 }
             }
@@ -139,6 +152,12 @@ final class Motion {
             target = angle
             steering = 0
         }
+        // Once the shake is recognized, the rig supplies the oscillation.
+        // Following each raw reversal as well would spin the anchor twice.
+        if action == .gentle || action == .dizzy {
+            let back = atan2(sin(restAngle-angle),cos(restAngle-angle))
+            target = angle + back*(1-exp(-dt*8))
+        }
         let heading = target
         // Follow the short arc through ±pi. A low-pass on angular speed lets
         // the head lead, followed by the spine and then the tail.
@@ -156,7 +175,10 @@ final class Motion {
         let f = t/action.duration
         var pose = Pose(action:action,time:now,t:t,u:action == .scroll ? wheel.phase : action.loops ? f-floor(f) : min(1,f),
                     dx:sin(angle),dy:cos(angle),speed:min(1,velocity/1100),travel:travel)
-        let carrying = action == .drag && held && item != nil
+        // A plain drag gets a ball of yarn. Give the drag pasteboard time
+        // to offer an actual document or text before picking up the toy.
+        let object:DragKind? = item ?? (action == .drag && t>0.14 ? .yarn:nil)
+        let carrying = action == .drag && held && object != nil
         // Crossing the left screen margin moves the target continuously.
         // Keep the same paw planted until the hand and file have retracted.
         if planting || action == .drag {
@@ -165,7 +187,7 @@ final class Motion {
             plantedSide = nil
         }
         pose.plantedSide = plantedSide
-        if carrying { carried = item }
+        if carrying { carried = object }
         lift = max(0,min(1,lift+dt*(carrying ? 7.2:-8.5)))
         if let kind = carried, lift>0 {
             let pull = max(-0.34,min(0.34,stroke.x/108))

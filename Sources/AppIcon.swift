@@ -19,6 +19,61 @@ enum AppIcon: CaseIterable {
         return path
     }
 
+    // The menu bar has only 19 points. Enlarge the pads and keep
+    // the glass highlights inside the silhouette so they survive on light bars.
+    static func menuImage() -> NSImage {
+        let size = NSSize(width:19,height:19)
+        let image = NSImage(size:size)
+        let art = bitmap(304,304) { p in
+            p.group(152,152,0,0.354,0.354) {
+                p.group(-512,-512) { AppIcon.highFive.glassBadge(p) }
+            }
+        }
+        for n in [19,38] {
+            let rep = NSBitmapImageRep(cgImage:bitmap(n,n) { p in
+                p.c.interpolationQuality = .high
+                p.group(0,Double(n),0,1,-1) { p.c.draw(art,in:CGRect(x:0,y:0,width:n,height:n)) }
+            })
+            rep.size = size
+            image.addRepresentation(rep)
+        }
+        image.isTemplate = false
+        image.accessibilityDescription = "Pointer Pals"
+        return image
+    }
+
+    private func glassBadge(_ p:Pen) {
+        let c = p.c, kitten = family_softcats[0]
+        let glass = CGGradient(colorsSpace:CGColorSpace(name:CGColorSpace.sRGB)!,
+            colors:["FFF5C2DB","FFB754E9","FB765FF5"].map { p.color($0) } as CFArray,locations:nil)!
+        c.addPath(mask)
+        c.clip()
+        c.drawLinearGradient(glass,start:.init(x:430,y:100),end:.init(x:570,y:924),
+                             options:[.drawsBeforeStartLocation,.drawsAfterEndLocation])
+        p.group {
+            c.setShadow(offset:.init(width:0,height:-12*abs(c.ctm.a)),blur:22*abs(c.ctm.a),color:p.color("48172E75"))
+            c.beginTransparencyLayer(auxiliaryInfo:nil)
+            p.group(376,848,-0.035,11.25,11.35) {
+                kitten.draw(p,.sample(.sit,0.2,angle:0.06))
+            }
+            p.group(765,724,-0.12) {
+                p.line([(0,220),(0,-62)],kitten.color,222)
+                for d in [-1.0,0,1] { p.oval(61*d,19*d*d-107,25,30,"FFABA9") }
+                p.oval(0,-22,59,45,"FFABA9")
+            }
+            p.group(737,428,2.85,0.76,0.76) { arrow(p) }
+            p.line([(805,350),(841,282)],"FFFFFF",32)
+            p.line([(833,424),(881,419)],"FFFFFF",32)
+            c.endTransparencyLayer()
+        }
+        p.oval(294,101,531,193,"FFFFFF30")
+        c.addPath(mask)
+        c.setStrokeColor(p.color("FFFFFFA6"))
+        c.setLineWidth(38)
+        c.strokePath()
+        p.curve((157,314),(181,146),(267,129),(421,129),"FFFFFFBE",24)
+    }
+
     // Use the same silhouette, honey eyes, collar and tail as the menu bar pal.
     func draw(_ p: Pen) {
         let kitten = family_softcats[0]

@@ -21,7 +21,7 @@ You’ll need macOS 14 or later, a Metal-capable Mac and Apple Command Line Tool
 **With a coding agent** · Copy this into an agent that runs on your Mac.
 
 ```text
-Install Friendly Neighbourhood Pointer on my Mac from https://github.com/butter-computer/friendlyneighbourhood-pointer. Follow agentinstall.md, explain any permission prompts and verify that the paw opens the menu bar picker.
+Install Friendly Neighbourhood Pointer on my Mac from https://github.com/butter-computer/friendlyneighbourhood-pointer. Follow agentinstall.md, explain any permission prompts and verify that the high-five cat opens the menu bar picker.
 ```
 
 **In Terminal** · If you need Apple’s developer tools, run `xcode-select --install` first.
@@ -52,9 +52,19 @@ The camera zooms in on the action. The previews use the app’s animation code, 
 
 [Compare all 14 pals side by side](https://raw.githubusercontent.com/butter-computer/friendlyneighbourhood-pointer/main/Docs/Media/movement.mp4) as they follow the same path, turn, carry a file and roll.
 
+## Reactions
+
+[Watch the Black Cat gesture grid](https://raw.githubusercontent.com/butter-computer/friendlyneighbourhood-pointer/main/Docs/Media/reactions.mp4) · [Compare the reactions of all 14 pals](https://raw.githubusercontent.com/butter-computer/friendlyneighbourhood-pointer/main/Docs/Media/all-pals.mp4)
+
+- Click for a tap, right-click for a side reach or middle-click for a raised paw. Gastly uses its tongue.
+- Drag a file or text to carry a tiny page. Other drags bring out a ball of yarn.
+- Shake the pointer gently for a wobble. A wider, faster shake sends the pal spinning onto its side before it gets up.
+- Change output volume or mute on a supported device for a listening reaction. The pal waits during slower app launches. With existing Accessibility access, it can also notice when the foreground app reports it is busy or stops responding.
+- Leave the pointer still to sit, stretch, curl up and sleep. Move it again to wake up.
+
 ## Make it yours
 
-Click the **paw** in the menu bar. Choose a pal, set its size from 28 to 100 points and choose a pointer style. Changes save automatically.
+Click the **high-five cat** in the menu bar. Choose a pal, set its size from 28 to 100 points and choose a pointer style. Changes save automatically.
 
 | Pointer | What you see |
 | --- | --- |
@@ -62,16 +72,16 @@ Click the **paw** in the menu bar. Choose a pal, set its size from 28 to 100 poi
 | Dot | A small dot marking the exact click point |
 | Disabled | Just the pal |
 
-The standard cursor returns while the picker is open. Right-click the paw to quit.
+The standard cursor returns while the picker is open. Right-click the cat icon to quit.
 
 **Optional Accessibility access** helps your pal recognize buttons that keep the arrow cursor. You can enable it for Pointer Pals in System Settings → Privacy & Security → Accessibility. Without it, clicks and common cursor shapes still trigger a reach.
 
-The app runs offline. It checks control roles, enabled states and actions for hover detection. During a drag it checks the types offered on the drag pasteboard. It doesn’t read file paths, dragged text or file contents.
+The app runs offline. It checks control roles, enabled states and actions for hover detection. It listens for output volume and mute changes without recording sound. It checks app launch status and, if authorized, the busy flag on focused controls and their parents. During a drag it checks the types offered on the drag pasteboard. It doesn’t read file paths, dragged text or file contents.
 
 ## Update or remove
 
 From a clean checkout on `main`, run `git pull --ff-only && ./install.sh`. The installer restarts the app, keeps your settings and saves the previous copy under `.build/`.
 
-To uninstall, quit from the paw menu and move `~/Applications/Pointer Pals.app` to the Trash.
+To uninstall, quit from the cat menu and move `~/Applications/Pointer Pals.app` to the Trash.
 
 [Build and test](Docs/Development.md) · [Create a pal](Skills/pointer-pal-creator/SKILL.md) · [Agent install guide](agentinstall.md)

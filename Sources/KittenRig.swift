@@ -47,7 +47,9 @@ func houseKitten(id:String,name:String,coat:String,ear:String,eye:String,outline
         let f = FaceTurn(h)
         let center = h.scene.project(h.center)
         let travel = h.a.travel ?? .preview(h.a)
-        let eyes = KittenExpression(h.a.time,sleep:travel.asleep,joy:max(h.a.delight,h.scene.tuck))
+        let g = Gesture(h.a,travel)
+        let joy = h.a.action == .gentle ? h.a.pulse : max(g.nod,h.a.action == .both ? g.wave:0)
+        let eyes = KittenExpression(h.a.time,sleep:max(travel.asleep,g.fall),joy:max(joy,h.a.delight,h.scene.tuck))
         p.group(center.x,center.y,f.tilt,f.sign*h.size.x,h.size.y) {
             let width = 18.5-1.5*f.profile
             let c = p.c
@@ -96,7 +98,7 @@ struct KittenExpression {
 
     func draw(_ p:Pen,ink:String) {
         if shut < 1 {
-            p.alpha(min(1,(1-shut)*4)) {
+            p.alpha(min(1,(1-shut)*2.5)) {
                 p.oval(0,0.3-1.3*smile,2.38,3.02-2.42*shut,ink)
             }
         }

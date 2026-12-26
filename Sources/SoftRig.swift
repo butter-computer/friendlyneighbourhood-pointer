@@ -48,11 +48,11 @@ final class Scene {
     var tuck:Double { roll?.tuck ?? 0 }
     init(_ pen:Pen,_ angle:Double,_ pose:Pose? = nil) {
         p = pen
-        if let pose, pose.action == .scroll {
+        if let pose, pose.action == .scroll || pose.action == .dizzy {
             let r = FloorRoll(pose)
             roll = r
             let a = sin(r.angle), b = cos(r.angle)
-            let x = sin(FloorRoll.oblique), z = -cos(FloorRoll.oblique)
+            let x = sin(r.axis), z = -cos(r.axis)
             // Rotate the eye vector into local coordinates with the inverse
             // axis-angle transform. Split it into heading, elevation and bank
             // so the same projection drives silhouettes, faces and depth order.
@@ -122,7 +122,10 @@ final class Scene {
         let weight = target.amount*(1-min(1,back))
         // The centre of the pad travels about one point through contact.
         // Keep the actual target inside its outline even on the smallest paw.
-        let strike = radius*(0.26*impact-0.34*wind)
+        // With the paw seen end-on, a slightly higher backswing and a soft
+        // forward stretch make the tap readable without shifting the body.
+        let axial = smooth((abs(c)-0.70)/0.30)
+        let strike = radius*((0.26+0.16*axial)*impact-(0.34+0.14*axial)*wind)
         let y = (dy*weight+strike*target.amount)/(1-squeeze)
         let h = (31-here.y)/(1-squeeze)
         let x = dx*weight + shear(h)-shear(h-y)
@@ -258,18 +261,17 @@ struct SoftRig {
         let extend = cos(phase-2.4)
         let gather = (1-extend)*0.5
         let rest = travel.sit, doze = travel.asleep
-        let shake = k == .gentle ? a.pulse:0
+        let shake = k == .gentle ? a.pulse:g.fall
         let press = travel.press
-        let direction = atan2(a.dx,a.dy)*(1-rest) + (k == .gentle ? wave-sin(wave):0)
+        let direction = atan2(a.dx,a.dy)*(1-rest) + g.spin + 0.15*g.sway
         let scene = Scene(p,direction,a)
         let yaw = atan2(scene.s,scene.c)
-        let bodyRoll = k == .dizzy ? g.spin:0
-        let tuck = k == .dizzy ? pow(a.pulse,2):scene.tuck
+        let tuck = scene.tuck
         // A small windup and a brief landing compression frame each jump.
         let special = k == .special
         let hop = special ? pow(sin(.pi*cap((u-0.12)/0.68)),2):0
         let brace = special ? (u<0.12 ? pow(sin(.pi*u/0.12),2) : pow(sin(.pi*cap((u-0.80)/0.2)),2)):0
-        let jump = 12*hop + 6*g.release + (k == .wake ? 5*a.pulse:0)
+        let jump = 2.4*g.nod + 12*hop + 6*g.release + (k == .wake ? 5*a.pulse:0)
         let breath = sin(a.time*(2.55-0.75*doze))
         let settling = 2.7*travel.settling + 2.8*brace
         let pad = (active-fast)*1.05 + fast*(1-min(1,gait.suspension))*1.8
@@ -282,7 +284,7 @@ struct SoftRig {
         let dip = 7*g.stretch+4*g.hold+2*g.pull+3*g.fall+2.5*scene.tuck
         let breastH = (shoulder-dip)*(1-g.rest)+(chest+breath*0.5)*g.rest
         let length = back*(1-0.53*rest-0.25*tuck)*(1+0.09*hop+bound*(0.13*extend-0.045))
-        let wiggle = (active-0.65*fast)*1.45*sin(phase)
+        let wiggle = 2.3*g.sway + (active-0.65*fast)*1.45*sin(phase)
         let bank = travel.bank
         let hip = V(-wiggle-bank*1.5,hipH,-length-3*g.pull)
         let collar = V(wiggle+bank*1.8,breastH,length+2*g.stretch+3*g.pull+2*g.hold)
@@ -300,16 +302,16 @@ struct SoftRig {
         // The neck absorbs the shoulder's impact. The nose leads on turns.
         let headBob = 0.56*trot-0.4*shoulderLift+bound*sin(phase-2.7)
         let lean = fast*(4.2+1.2*extend) + 2.6*travel.settling
-        let headCenter = V(wiggle+doze*7+bank*5+2.5*scene.tuck*sin(a.phase),headH+headBob+press*0.8-lean,collar.z+5.5-3.0*scene.tuck+g.rest*2+lean*1.48+travel.extensionPhase)
+        let headCenter = V(2.7*g.sway+wiggle+doze*7+bank*5+2.5*scene.tuck*sin(a.phase),headH+headBob+press*0.8-lean,collar.z+5.5-3.0*scene.tuck+g.rest*2+lean*1.48+travel.extensionPhase)
         scene.support(hip,rump)
         scene.support(collar,chest)
         scene.support(headCenter,head*0.95)
         if a.bones { scene.links.append((collar,headCenter)) }
         scene.skin(collar,headCenter,chest*0.86,head*0.68,fur)
-        let look = 0.045*active*sin(phase)+0.09*(1-active)*sin(a.time*1.45)+doze*0.74
+        let look = 0.32*g.listen+0.18*g.sway+0.045*active*sin(phase)+0.09*(1-active)*sin(a.time*1.45)+doze*0.74
             + 0.20*travel.turnLag+0.055*(travel.taps.y-travel.taps.x)
-        let pitch = 0.06-0.20*scene.tuck+g.look+0.045*breath+bound*0.097*sin(phase-1.2)-fast*0.04+0.12*hop+0.21*(k == .volume ? a.pulse:0)-doze*0.19
-        let tilt = shake*0.21*sin(2*wave)+0.041*sin(2.4*a.time)-0.3*doze-travel.lean*0.14+0.045*press*sin(yaw)
+        let pitch = 0.06-0.20*scene.tuck+g.look+0.045*breath+bound*0.097*sin(phase-1.2)-fast*0.04+0.12*hop+0.08*g.nod-doze*0.19
+        let tilt = 0.10*g.listen-0.25*g.sway+0.14*g.fall+0.041*sin(2.4*a.time)-0.3*doze-travel.lean*0.14+0.045*press*sin(yaw)
         let headPart = SoftPart(a:a,scene:scene,center:headCenter,size:V(head/18,head*headY/17,head/18),yaw:look,pitch:pitch,roll:tilt)
         scene.crown(headCenter,head*0.86,head*headY*0.92,fur)
         if portrait == nil { headPart.oval(0,0,0,18,17,16,fur) }
@@ -370,6 +372,13 @@ struct SoftRig {
                 }
                 if tuck>0 { foot += (V(side*6,leg*0.59,base.z*0.65)-foot)*tuck }
                 if g.rest>0 { foot += (V(side*6,paw,base.z+8)-foot)*g.rest }
+                if front && g.wave>0 && side != (a.reach?.side ?? 1) {
+                    // Lead with the elbow on a right click. On a middle click the
+                    // free paw stretches out beside the cheek, clear of the tail.
+                    let lifted = k == .both
+                    let raised = root + V(side*(lifted ? 26:25),lifted ? 11:0,4)
+                    foot += (raised-foot)*g.wave
+                }
                 if front, let target = a.reach, target.side == side {
                     foot = scene.reach(foot,target,paw)
                     scene.contactPad(foot,target,paw,travel.padPressure,fur)
@@ -387,7 +396,7 @@ struct SoftRig {
             }
         }
         scene.onFloor(leg+head*0.35) {
-            p.group(0,0,bodyRoll) {
+            p.group {
                 if profile {
                     scene.render(layerAt:scene.project(headCenter).z+19) {
                         portrait?(p,headPart)
@@ -433,6 +442,7 @@ struct SoftRig {
         if tail<0.1 { return }
         let travel = a.travel ?? .preview(a)
         let fast = travel.fast*travel.weight
+        let salute = Gesture(a,travel).wave
         let count = 18
         var pos = hip+V(0,rump*0.24,-rump*0.5), prev = plume*0.73
         for i in 1...count {
@@ -440,8 +450,9 @@ struct SoftRig {
             let wag = sin(a.time*3.7-2.4*f)*0.23 - tanh(scene.s*3.2+0.45)*abs(scene.c)*0.75*min(tail/36,1)
             let trail = sin(travel.cycle*2*Double.pi-2.6*f-0.9)
             let held = curl*(0.62+0.82*f)+0.17*sin(a.time*2.45-2*f)
-            let arc = held*(1-0.72*fast)+fast*(0.15+0.22*trail)+0.19*travel.settling
-            let turn = wag*(1-fast*0.68)-travel.bank*f*0.57
+            let arc = held*(1-0.72*fast-0.74*salute)+fast*(0.15+0.22*trail)+0.19*travel.settling
+            let swish = a.action == .gentle ? 0.42*a.pulse*sin(2.5*a.phase-2.2*f):0
+            let turn = wag*(1-fast*0.68)-travel.bank*f*0.57+swish+salute*0.73
             var dir = V(sin(turn),sin(arc)*cos(turn),-cos(arc)*cos(turn))
             let sweep = 0.6+f*2.65
             let sleeping = V(sin(sweep),-0.38-0.14*doze,-cos(sweep))

@@ -10,8 +10,7 @@ import puddle from './characters/puddle.js';
 const pets = {};
 
 // Keep the same world-space axis as the Swift rig at any heading.
-// Only the scroll clip is customized. The original springs still move the
-// smaller joints, but the spin travels on the signed wheel clock.
+// The signed wheel and the shake fall share the same planted shoulder.
 function floorRoll(r, p, m) {
     const {axis,turn,tuck,squash} = p.floor;
     const a=axis+p.heading;
@@ -23,7 +22,13 @@ function floorRoll(r, p, m) {
     m.rot(r.earL,-0.36*tuck);
     m.rot(r.earR,-0.36*tuck);
     m.squash(r,1-squash);
-    if (tuck>0.29) m.face(r,'happy');
+    if (p.clip==='dizzy') {
+        const wobble=m.bump(p.u,0,0.65);
+        m.rot(r.head,0,0,0.19*Math.sin(17*p.u)*wobble);
+        m.rot(r.armL ?? r.legFL,0,0,0.75*wobble);
+        m.rot(r.armR ?? r.legFR,0,0,-0.75*wobble);
+        if (tuck>0.25) m.face(r,'shut');
+    } else if (tuck>0.29) m.face(r,'happy');
 }
 
 // Measure the downward extent of each load-bearing piece in world space.
@@ -43,7 +48,7 @@ function plant(pet, p) {
 }
 export function build(id) {
     const def = id === 'puddle' ? puddle : biscuit;
-    const a = new Actor({...def,clips:{...def.clips,scroll:floorRoll}}, {
+    const a = new Actor({...def,clips:{...def.clips,scroll:floorRoll,dizzy:floorRoll}}, {
         scene:new THREE.Scene(), over:new THREE.Scene(), behind:new THREE.Scene(),
         camera:new THREE.OrthographicCamera()
     });
@@ -95,7 +100,7 @@ export function pose(id, action, phase, t, time, heading, live, vx, vy,
     }
     a.turn.position.set(0,0,0);
     a.pose(cur,heading,live ? pet.prev:null,live ? pet.mix:1,time,move);
-    if (clip==='scroll') plant(pet,cur);
+    if (clip==='scroll' || clip==='dizzy') plant(pet,cur);
     if (happy) for (const e of a.r.eyes) {
         e.open.visible=e.shut.visible=false;
         e.happy.visible=true;

@@ -50,14 +50,12 @@ struct PocketRig {
         let phase = t.cycle * 2 * Double.pi, run = t.fast*t.weight
         let quadWeight = quad ? run : 0
         let press = t.press
-        let spin = wave-sin(wave)
         let sleep = t.asleep, rest = t.sit
         let turn = atan2(a.dx,a.dy)*(1-rest)
-        let direction = turn + (act == .gentle ? spin:0)
+        let direction = turn + g.spin + 0.15*g.sway
         let scene = Scene(p,direction,a)
         let yaw = atan2(scene.s,scene.c)
         scene.soften(t)
-        let roll = act == .dizzy ? g.spin:0
         let tuck = hover>0 ? 0:scene.tuck
         func window(_ lo:Double,_ hi:Double)->Double {
             guard u>lo && u<hi else { return 0 }
@@ -66,7 +64,7 @@ struct PocketRig {
         let power = act == .special
         let leap = power ? window(0.13,0.84):0
         let compression = power ? window(0,0.13)+window(0.84,1):0
-        let lift = leap*10 + 6*g.release + (act == .wake ? 5*a.pulse:0)
+        let lift = 2.4*g.nod + leap*10 + 6*g.release + (act == .wake ? 5*a.pulse:0)
         let bodyFloat = hover*(1-rest)*(1+0.22*sin(time*3.8))
         let breath = 0.75*sin(time*(2.64-sleep*0.92))
         let impact = -cos(2*phase-1.4)
@@ -77,19 +75,19 @@ struct PocketRig {
         let load = 3*g.hold+1.7*g.pull+2.1*g.fall
         let base = lift-load+bodyFloat+breath-2.2*t.settling-3*compression
         let hipY = height+base+bounce+(belly-height)*rest+quadWeight*(4.9-3.5*sin(phase))
-        let hip = V(-t.bank*2+sin(phase)*t.weight,hipY,-lean-arch-4*g.pull-2*g.hold)
+        let hip = V(-1.75*g.sway-t.bank*2+sin(phase)*t.weight,hipY,-lean-arch-4*g.pull-2*g.hold)
         let rise = -5*tuck+spine*(1-0.82*g.rest-quadWeight)-press*1.5+3*g.stretch-1.4*g.hold
         let fore = 2.0+lean*(quad ? 2.14:1.35)+g.rest*6+6*g.pull+5*g.hold-3*g.stretch
-        let chest = hip+V(t.bank*3,rise+0.36*breath+quadWeight*3*sin(phase)+arch,fore+3*arch)
+        let chest = hip+V(4*g.sway+t.bank*3,rise+0.36*breath+quadWeight*3*sin(phase)+arch,fore+3*arch)
         let body = SoftPart(a:a,scene:scene,center:hip,size:V(repeating:1),yaw:0,pitch:atan2(chest.y-hip.y,fore)-Double.pi/2,roll:0)
         let headY = -2.4*tuck+headRise*(1-g.rest)+g.rest*max(0,tall-belly)-run*1.5-quadWeight*2.4
-        let neck = chest+V(t.bank*3,headY-0.4*bounce+0.8*breath-g.pull,2+lean*0.72+g.rest*8+t.extensionPhase*1.8-balance*(1+run))
-        let tilt = 0.05*sin(time*2.7)-t.lean*0.14-0.24*sleep+0.045*press*sin(yaw)
-        let look = 0.095*sin(1.8*time)*(1-t.weight)+0.19*t.turnLag+0.42*sleep+0.055*(t.taps.y-t.taps.x)
-        let pitch = 0.11-0.21*tuck+g.look+0.04*breath+0.09*arch+leap*0.14+(act == .volume ? a.pulse*0.29:0)
+        let neck = chest+V(2*g.sway+t.bank*3,headY-0.4*bounce+0.8*breath-g.pull,2+lean*0.72+g.rest*8+t.extensionPhase*1.8-balance*(1+run))
+        let tilt = 0.1*g.listen-0.25*g.sway+0.14*g.fall+0.05*sin(time*2.7)-t.lean*0.14-0.24*sleep+0.045*press*sin(yaw)
+        let look = 0.32*g.listen+0.18*g.sway+0.095*sin(1.8*time)*(1-t.weight)+0.19*t.turnLag+0.42*sleep+0.055*(t.taps.y-t.taps.x)
+        let pitch = 0.11-0.21*tuck+g.look+0.04*breath+0.09*arch+leap*0.14+0.1*g.nod
         let head = SoftPart(a:a,scene:scene,center:neck,size:V(radius/18,tall/17,radius/18),yaw:look,pitch:pitch,roll:tilt)
         let blink = max(0,1-abs(time.truncatingRemainder(dividingBy:3.52)-2.11)*12)
-        let closed = max(sleep,blink,tuck,act == .gentle ? a.pulse:0)
+        let closed = max(sleep,blink,tuck,g.fall,act == .gentle ? a.pulse:0)
         let f = PocketFrame(head:head,body:body,hip:hip,tr:t,leap:leap,closed:closed)
         scene.support(hip,belly)
         scene.support(chest,belly*0.8)
@@ -143,6 +141,9 @@ struct PocketRig {
             palm += (joint+V(side*4,-5+g.breath,17+5*g.pull)-palm)*t.grip
             palm += V(side*7,6,-6)*g.release
             palm += (chest+V(side*5,-2,10)-palm)*tuck
+            if g.wave>0 && side != (a.reach?.side ?? 1) {
+                palm += (joint+V(side*20,act == .both ? 10:-1,4)-palm)*g.wave
+            }
             if let target = a.reach, target.side == side {
                 palm = scene.reach(palm,target,hand)
                 scene.contactPad(palm,target,hand,t.padPressure,fur)
@@ -162,7 +163,7 @@ struct PocketRig {
             details(f)
             if faceArt == nil && portrait == nil && act == .volume && scene.c>0.4 { head.oval(0,-6,16.7,2.1,3.7*a.pulse+0.1,1,"B03758") }
 
-            p.group(0,0,roll) {
+            p.group {
                 if let portrait {
                     scene.render(layerAt:scene.project(neck).z+5) { portrait(p,f) }
                 } else if let faceArt {

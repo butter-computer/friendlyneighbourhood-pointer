@@ -64,7 +64,7 @@ struct Travel {
         }
         extensionPhase += (weight*effort-extensionPhase)*(1-exp(-dt*9))
         recoil = min(1,recoil*exp(-dt*9)+max(0,previous-grip)*1.5)
-        sit = damp(sit,active == .sit || active == .sleep || active == .lieDown ? 1:0,active == .sit ? 7:13)
+        sit = damp(sit,active == .loading ? 0.74 : active == .sit || active == .sleep || active == .lieDown ? 1:0,active == .sit ? 7:13)
         asleep = damp(asleep,active == .sleep ? 1:0,active == .sleep ? 5:14)
     }
 
@@ -91,7 +91,7 @@ struct Travel {
         let tap = stroke(a.action,a.u)
         return Travel(cycle:a.u,weight:walking ? 1:0,fast:a.action == .run ? 1:0,
                       grip:a.action == .drag ? 1:lettingGo,
-                      sit:a.action == .sit ? ease(a.t*2.6) : a.action == .sleep ? 1:max(waking,down),
+                      sit:a.action == .loading ? 0.74 : a.action == .sit ? ease(a.t*2.6) : a.action == .sleep ? 1:max(waking,down),
                       asleep:a.action == .sleep ? ease(a.t*1.65):waking,
                       rest:a.action == .sleep ? 1:max(waking,down),
                       brace:a.action == .hold ? 1:0,
@@ -166,7 +166,7 @@ enum Gait: CaseIterable {
 // Distinct timing at each attachment prevents rigid, simultaneous movement.
 struct Gesture {
     let stretch,hold,pull,release,fall,rest,look,breath:Double
-    let spin:Double
+    let spin, sway, nod, listen, wave:Double
     init(_ a:Pose,_ t:Travel) {
         func smooth(_ u:Double)->Double { let q = min(1,max(0,u)); return q*q*(3-2*q) }
         func beat(_ low:Double,_ high:Double)->Double {
@@ -177,11 +177,35 @@ struct Gesture {
         hold = t.brace*(0.92+0.08*sin(5*a.time))
         pull = t.tension
         release = (a.action == .release ? beat(0.02,0.72):0)+0.25*t.recoil
-        fall = a.action == .dizzy ? smooth((a.u-0.48)/0.2)*(1-smooth((a.u-0.8)/0.2)):0
-        spin = a.action == .dizzy ? 4*Double.pi*smooth(a.u/0.64)+fall*1.22:a.phase-sin(a.phase)
+        let k = Topple(a.action == .dizzy ? a.u:0)
+        fall = k.fall
+        spin = k.turn
+        sway = a.action == .gentle ? sin(a.phase*2.5)*a.pulse:0
+        listen = a.action == .loading ? sin(a.phase):0
+        nod = a.action == .volume ? a.pulse*(0.68-0.32*cos(2.5*a.phase)):0
+        let salute = smooth(a.u/0.38)*(1-smooth((a.u-0.51)/0.49))
+        wave = a.action == .both ? salute : a.action == .right ? 0.85*salute : 0
         rest = max(t.rest,t.asleep)
-        look = 0.13*hold+0.17*stretch+0.1*release-0.08*pull
+        look = 0.13*hold+0.17*stretch+0.1*release-0.08*pull+0.19*nod+0.13*wave
         breath = sin(3.2*a.time)
+    }
+}
+
+// Two turns about the spine decelerate into a side fall. The shoulder
+// lands before the head, with a small rebound and a slower push back up.
+struct Topple {
+    let turn, fall, stars, landing:Double
+    init(_ u:Double) {
+        func ease(_ a:Double,_ b:Double)->Double {
+            let k = max(0,min(1,(u-a)/(b-a)))
+            return k*k*(3-2*k)
+        }
+        let spin = ease(0.025,0.55)
+        turn = 4*Double.pi*(1-(1-spin)*(1-spin))-0.13*ease(0,0.035)*(1-ease(0.035,0.12))
+        let down = ease(0.43,0.605), up = ease(0.807,1)
+        landing = down*(1-ease(0.61,0.673))
+        fall = down-up-0.09*ease(0.61,0.667)*(1-ease(0.667,0.73))
+        stars = ease(0.43,0.577)*(1-ease(0.835,0.974))
     }
 }
 
@@ -228,7 +252,18 @@ struct RollClock {
 struct FloorRoll {
     let angle, tuck, drift, squash:Double
     static let oblique = -0.72
+    let axis:Double
     init(_ a:Pose) {
+        if a.action == .dizzy {
+            let k = Topple(a.u)
+            axis = -0.26
+            angle = 1.44*k.fall
+            tuck = 0.64*k.fall
+            drift = 6*k.fall
+            squash = 0.105*k.landing+0.026*k.fall
+            return
+        }
+        axis = Self.oblique
         let w = a.action == .scroll ? a.phase:0
         let envelope = 0.5-0.5*cos(w)
         angle = w-0.79*sin(w)

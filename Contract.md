@@ -8,18 +8,18 @@ struct Pal {
  let color: String // 6-hex-digit accent no #
  let power: String // empty for all current pals
  func draw(_ pen: Pen, _ pose: Pose)
- var actions: [Action] // excludes loading and special for the active roster
+ var actions: [Action] // excludes special for the active roster
 }
 enum Action: String, CaseIterable { case idle, walk, run, stretch, left, right, both, hold, drag, release, scroll, loading, gentle, dizzy, volume, special, sit, lieDown, sleep, wake }
 struct Pose {
  let action: Action
  let time: Double // absolute seconds, monotonic
  let t: Double // seconds in this action
- let u: Double // normalized action progress 0..1. For loops wraps, for one-shots clamps. walk .62s run .38s scroll .58s loading 1.2s idle 3s sit 3s sleep 3s drag .72s hold 1.15s release .46s stretch 1.42s lieDown 1.6s left/right .4s both .5s volume .8s gentle 1.3s dizzy 1.6s wake .62s special 1.8s
+ let u: Double // normalized action progress 0..1. For loops wraps, for one-shots clamps. walk .62s run .38s scroll .58s loading 1.2s idle 3s sit 3s sleep 3s drag .72s hold 1.15s release .46s stretch 1.42s lieDown 1.6s left/right .4s both .5s volume .8s gentle 1.3s dizzy 1.9s wake .62s special 1.8s
  let dx: Double // normalized facing vector along horizontal, -1 left, +1 right
  let dy: Double // vertical, -1 up (facing away!), +1 down (facing viewer)
  var travel: Travel? // continuous gait blend from the live motion controller
- var effects: Bool // false for Pokémon
+ var effects: Bool // false inside individual rigs. The host draws shared reaction cues once.
  var bones: Bool // display rig in studio when enabled
  let speed: Double // normalized 0...1
  var phase: Double // u * 2pi

@@ -1,4 +1,51 @@
 import AppKit
+func checkReactions() {
+    let m = Motion()
+    let origin = CGPoint.zero
+    _ = m.frame(0,origin,held:false)
+    m.systemEvent(0.2,busy:true,volume:false)
+    let busy = m.frame(0.22,origin,held:false)
+    precondition(busy.action == .loading)
+    for i in 1...100 {
+        let now = 0.22+Double(i)/60
+        m.systemEvent(now,busy:true,volume:false)
+        let loop = m.frame(now,origin,held:false)
+        precondition(loop.action == .loading && loop.t>busy.t)
+    }
+    precondition(m.frame(2.1,origin,held:false).action == .idle)
+    m.systemEvent(2.2,busy:false,volume:true)
+    precondition(m.frame(2.27,origin,held:false).action == .volume)
+    m.down(0,origin,2.28)
+    let point = CGPoint(x:40,y:0)
+    for i in 0...45 {
+        let now = 2.29+Double(i)/60
+        m.systemEvent(now,busy:true,volume:true)
+        let drag = m.frame(now,point,held:true,item:i>30 ? .file:nil)
+        precondition(drag.action == .drag)
+        if i<8 { precondition(drag.carry == nil) }
+        if i>=19 { precondition(drag.carry?.kind == (i>30 ? .file:.yarn)) }
+    }
+    _ = m.frame(3.06,point,held:false)
+    precondition(m.frame(3.65,point,held:false).carry == nil)
+    for fps in [30,60,120] {
+        for force in [32.0,145.0] {
+            let state = Motion()
+            let action:Action = force>100 ? .dizzy:.gentle
+            var seen = false
+            for i in 0...3*fps {
+                let t = Double(i)/Double(fps)
+                let x = t<0.50 ? force*sin(8*Double.pi*t):0
+                let f = state.frame(t,CGPoint(x:x,y:0),held:false)
+                if f.action == action { seen = true }
+                if i == 3*fps { precondition(seen && f.action == .idle && f.love == nil) }
+            }
+        }
+    }
+    let end = Topple(1)
+    precondition(Topple(0).turn == 0 && abs(end.turn-4*Double.pi)<0.00001)
+    precondition(Topple(0.7).fall>0.9 && end.fall == 0 && end.stars == 0)
+    print("Reaction timing, shake strength, recovery, busy and volume priority, yarn and file pickup passed")
+}
 func checkMotion() {
     let m = Motion(), origin = CGPoint.zero
     func expect(_ t:Double,_ a:Action,_ x:Double = 0,_ held:Bool = false) {
@@ -105,7 +152,7 @@ func validate(_ list:[Pal],samples:Int,eachDirection:Bool = false, directions:In
     precondition(Set(list.map(\.name)).count == list.count)
     let powered = list.filter { !$0.power.isEmpty }.map(\.power)
     precondition(Set(powered).count == powered.count && !powered.contains(""))
-    precondition(list.filter(\.pokemon).allSatisfy { $0.power.isEmpty && !$0.actions.contains(.special) && !$0.actions.contains(.loading) })
+    precondition(list.filter(\.pokemon).allSatisfy { $0.power.isEmpty && !$0.actions.contains(.special) && $0.actions.contains(.loading) })
     var count = 0
     let width = 168
     let c = CGContext(data:nil,width:width,height:width,bitsPerComponent:8,bytesPerRow:width*4,

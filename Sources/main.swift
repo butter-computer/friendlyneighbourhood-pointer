@@ -10,6 +10,7 @@ case "--verify-rolls": validate(catalog,samples:48,eachDirection:true,directions
 case "--verify-pokemon": validate(catalog.filter(\.pokemon),samples:24,eachDirection:true)
 case "--test":
     checkMotion()
+    checkReactions()
     checkClickDirection()
     checkRolls()
     checkStrides()
@@ -19,7 +20,7 @@ case "--test":
     checkDirectionalContacts()
     precondition(catalog.filter(\.pokemon).map(\.dex) == ["#025","#133","#197","#092"])
     precondition(catalog.filter { !$0.pokemon }.map(\.id) == ["bunny-2","soot","snow","shiba-1","fox-2","otter-1","biscuit","marshmallow","puddle","clover"])
-    precondition(catalog.allSatisfy { $0.power.isEmpty && $0.actions.count == 18 })
+    precondition(catalog.allSatisfy { $0.power.isEmpty && $0.actions.count == 19 })
     validate(catalog,samples:32)
 case "--sheets":
     edgeSheet(args[2]+"/Edges.png")

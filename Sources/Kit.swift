@@ -12,16 +12,19 @@ struct Pal {
         self.id = id; self.name = name; self.family = family; self.stage = stage
         self.color = color; self.power = power; self.render = draw
     }
-    var actions:[Action] { power.isEmpty ? Action.allCases.filter { $0 != .special && $0 != .loading } : Action.allCases }
+    var actions:[Action] { power.isEmpty ? Action.allCases.filter { $0 != .special } : Action.allCases }
     func draw(_ p:Pen,_ pose:Pose) {
         guard power.isEmpty else { render(p,pose); return }
         var clean = pose
-        if pose.action == .special || pose.action == .loading {
+        if pose.action == .special {
             clean = Pose(action:.idle,time:pose.time,t:pose.t,u:pose.u,dx:pose.dx,dy:pose.dy,speed:pose.speed,bones:pose.bones,travel:pose.travel)
         }
         clean.effects = false
         render(p,clean)
-        if let u = pose.love { CircleLove.draw(p,u) }
+        if pose.effects {
+            pose.drawReaction(p)
+            if let u = pose.love { CircleLove.draw(p,u) }
+        }
     }
 }
 
@@ -43,7 +46,7 @@ enum Action: String, CaseIterable {
         case .both: return 0.5
         case .volume: return 0.8
         case .gentle: return 1.3
-        case .dizzy: return 1.6
+        case .dizzy: return 1.9
         case .special: return 1.8
         }
     }
@@ -153,7 +156,7 @@ extension Pal {
 }
 
 // A symbolic page, attached to the free paw. Never contains user content.
-enum DragKind { case file, text }
+enum DragKind { case file, text, yarn }
 struct Carry {
     let kind:DragKind
     let lift,sway,beat,side:Double
@@ -177,6 +180,19 @@ struct Carry {
         p.group(at.0,at.1,sway,scale,scale) {
             let dx = tongue == nil ? (offset ?? 6.4*side) : -5.7*side
             p.group(dx,tongue == nil ? 2.0:7.5) {
+                if kind == .yarn {
+                    let slip = 4.0*sin(beat*1.8+sway*6)
+                    p.curve((6,4),(9,14),(15+slip,8),(16+slip,15),"C04762",1.9)
+                    p.group(0,1,0.24*beat+1.2*sway) {
+                        p.dot(0,0,9.2,"F6707F","AE3658",1.15)
+                        p.curve((-9,0),(-3,0),(3,-5),(3,-8),"FFBEC0",1.7)
+                        p.curve((-8,4),(-3,3),(5,-2),(6,-6),"BF3D60",1.4)
+                        p.curve((-5,7),(-2,3),(5,3),(9,0),"FFB2AE",1.6)
+                        p.curve((-6,-6),(-5,-4),(-4,-3),(-3,-3),"BD3F5C",1.5)
+                        p.curve((1,5),(2,6),(3,7),(4,7),"B53758",1.4)
+                    }
+                    return
+                }
                 let ink = kind == .file ? "6387C7":"9476BD"
                 p.poly([(-8,-10),(2,-10),(8,-4),(8,10),(-8,10)],"FFFEFC","787E96",1.15)
                 p.poly([(2,-10),(2,-4),(8,-4)],"C6D8F0","787E96",0.75)
@@ -191,6 +207,72 @@ struct Carry {
             p.oval(at.0,at.1,3.9*scale,3.5*scale,"F56989")
         } else {
             p.oval(at.0,at.1,4.4*lift,3.8*lift,coat,edge ?? "",1.15)
+        }
+    }
+}
+
+// Shared cues are painted once in screen space, after the character turns.
+// They communicate the gesture even when the pal has its back to the viewer.
+private extension Pose {
+    func drawReaction(_ p:Pen) {
+        let ink = "6C617F"
+        switch action {
+        case .dizzy:
+            let k = Topple(u)
+            guard k.stars > 0 else { return }
+            let x = 12*k.fall, y = -52+21*k.fall
+            p.alpha(0.56*k.stars) {
+                p.oval(x,y,24,5.6,"","E59A40",1.3)
+            }
+            for i in 0..<3 {
+                let q = 7*t+Double(i)*2*Double.pi/3
+                let w = (4.9+1.1*sin(q))*k.stars
+                p.group(x+24*cos(q),y+5.6*sin(q),q*0.52) {
+                    p.star(0,0,w*1.24,"DC8529")
+                    p.star(0,0,w,"FFDF57")
+                }
+            }
+        case .gentle:
+            for d in [-1.0,1.0] {
+                p.alpha(pulse*pulse) {
+                    p.group(d*(41+2*sin(phase*3)),0,0,d,1) {
+                        p.curve((0,-10),(2,-5),(2,1),(0,6),ink,2.3)
+                        p.curve((6,-6),(7,-3),(7,0),(6,3),ink,1.7)
+                    }
+                }
+            }
+        case .loading:
+            for i in 0..<3 {
+                let q = phase-Double(i)*0.95
+                let height = pow(max(0,sin(q)),2)
+                p.dot(Double(i-1)*10,-53-5*height,2.8+1.1*height,ink,"FFFAF5C0",0.9)
+            }
+        case .volume:
+            for d in [-1.0,1.0] {
+                for i in 0..<3 {
+                    let time = u*1.45-Double(i)*0.19
+                    if time<=0 || time>=1 { continue }
+                    let a = sin(time*Double.pi)
+                    let x = 33+Double(i)*7+time*6, h = 6+Double(i)*3
+                    p.alpha(a) {
+                        p.group(d*x,-9,0,d,1) {
+                            p.curve((0,-h),(5,-h/2),(5,h/2),(0,h),ink,3.3)
+                            p.curve((0,-h),(5,-h/2),(5,h/2),(0,h),"FFFAF5",1.2)
+                        }
+                    }
+                }
+            }
+        case .sleep:
+            for delta in [0.0,0.42] {
+                let q = (u+delta).truncatingRemainder(dividingBy:1)
+                let size = 0.53+0.64*q
+                p.alpha(min(1,4*sin(q*Double.pi))) {
+                    p.group(24+9*q+2*sin(6*q),-9-25*q,0.14*sin(5*q),size,size) {
+                        p.line([(-4,-4),(4,-4),(-4,4),(4,4)],ink,2.6)
+                    }
+                }
+            }
+        default: break
         }
     }
 }

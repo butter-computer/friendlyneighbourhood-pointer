@@ -54,8 +54,8 @@ If installation fails, report the failing step and any staging folder. Keep back
 )
 ```
 
-Expect a zero exit status, a version and the exact executable path. If you have desktop access, open the paw in the menu bar, check the picker and close it without changing any preferences. Report the version, commit, installation path and which checks passed.
+Expect a zero exit status, a version and the exact executable path. If you have desktop access, open the high-five cat in the menu bar, check the picker and close it without changing any preferences. Report the version, commit, installation path and which checks passed.
 
-Tell the user to click the **paw** to pick a pal, change its size or choose **Normal**, **Dot** or **Disabled** for the pointer. To quit, right-click the paw. To uninstall, quit and move the app to the Trash.
+Tell the user to click the **high-five cat** to pick a pal, change its size or choose **Normal**, **Dot** or **Disabled** for the pointer. To quit, right-click the cat icon. To uninstall, quit and move the app to the Trash.
 
 If the user wants more hover detection, they can add the installed app in **System Settings → Privacy & Security → Accessibility**. Pointer Pals checks control roles, enabled state and actions under the pointer. The user can revoke access in the same pane.

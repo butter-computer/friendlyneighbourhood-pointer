@@ -187,7 +187,7 @@ private enum Eon: Int, CaseIterable {
         let phase = travel.cycle * 2 * Double.pi
         let swish = h.sway * (1 - fast) + fast * sin(phase - 0.8)
         let blink = max(0, 1 - abs(h.a.time.truncatingRemainder(dividingBy: 3.75) - 2.4) * 11)
-        let closed = max(blink, travel.asleep, h.scene.tuck, h.a.action == .gentle ? h.a.pulse : 0)
+        let closed = max(blink, travel.asleep, h.scene.tuck, h.a.action == .gentle ? h.a.pulse : Gesture(h.a,travel).fall)
         let side = f.profile
         let front = 1 - f.ease(76, 120)
         let rear = f.ease(105, 160)

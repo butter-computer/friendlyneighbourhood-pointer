@@ -96,10 +96,13 @@ private final class PocketStage {
         let side = a.reach?.side ?? a.carry?.side ?? 1
         let grip = a.carry?.grip ?? (0,0)
         let floor = FloorRoll(a)
-        let args:[Any] = [id,a.action.rawValue,a.u,a.t,a.time,atan2(a.dx,a.dy),a.travel != nil,
-                          a.push.x,a.push.y,side,a.reach?.x ?? 0,(a.reach?.y ?? 0)-1.7*tr.anticipation+1.2*tr.impact,
+        let spin = a.action == .dizzy ? Topple(a.u).turn:0
+        let axial = pow(max(0,(abs(a.dy)-0.70)/0.30),2)
+        let strike = (1.2+axial*0.26)*tr.impact-1.7*tr.anticipation
+        let args:[Any] = [id,a.action.rawValue,a.u,a.t,a.time,atan2(a.dx,a.dy)+spin,a.travel != nil,
+                          a.push.x,a.push.y,side,a.reach?.x ?? 0,(a.reach?.y ?? 0)+strike,
                           a.reach?.amount ?? 0,tr.padPressure,grip.0,grip.1,a.carry?.lift ?? 0,a.delight>0.6,
-                          FloorRoll.oblique,floor.angle,floor.tuck,floor.drift,floor.squash]
+                          floor.axis,floor.angle,floor.tuck,floor.drift,floor.squash]
         let parts = buffer(rig.invokeMethod("pose",withArguments:args))
         var carry = a.carry
         if carry != nil, let grip = rig.invokeMethod("grip",withArguments:[id]), grip.isArray {

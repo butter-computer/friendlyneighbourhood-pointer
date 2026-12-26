@@ -42,6 +42,7 @@ final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopove
     private var hidden:Bool { pointer.ownsHide }
     private var tracking = PointerTracking()
     private var dragItem = DragItem()
+    private lazy var reactions = SystemReactions()
     private let targets = TargetProbe()
     private var reachPhase = 0.0
     private var lastPaint = 0.0, lastFrame = CGRect.zero, menuOpen = false
@@ -70,12 +71,15 @@ final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopove
         status = NSStatusBar.system.statusItem(withLength:NSStatusItem.squareLength)
         if let button = status.button {
             button.toolTip = "Pointer Pals · Right-click to quit"
-            let paw = NSImage(systemSymbolName:"pawprint.fill",accessibilityDescription:"Pointer Pals")
-            paw?.isTemplate = true
-            button.image = paw
+            button.image = AppIcon.menuImage()
             button.target = self
             button.action = #selector(pawPressed)
             button.sendAction(on:[.leftMouseDown,.rightMouseDown])
+        }
+        if testing {
+            guard let badge = status.button?.image else { fatalError("No menu bar image") }
+            precondition(!badge.isTemplate && badge.size.width == 19 && badge.size.height == 19)
+            precondition(badge.accessibilityDescription == "Pointer Pals")
         }
         picker.delegate = self
         picker.behavior = .transient
@@ -136,11 +140,15 @@ final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopove
         let rest = PointerAnchor(displayPoint,area,width/160,pal:pal).restAngle
         let held = !testing && NSEvent.pressedMouseButtons&1 != 0
         let hover = testing ? testTarget : targets.active(pos,now:t,screenTop:NSScreen.screens.first?.frame.maxY ?? 0)
+        if !testing {
+            let event = reactions.poll(now:t)
+            motion.systemEvent(t,busy:event.busy,volume:event.volume)
+        }
         var pose = motion.frame(t,pos,held:held,restAngle:rest,focus:hover || reachPhase>0.05,item:dragItem.update(held:held))
         let anchor = PointerAnchor(displayPoint,area,width/160,pal:pal,movement:tracking.movement,pose:pose)
         let tapping = [.left,.right,.both,.hold,.drag].contains(pose.action)
         let over = tapping || hover
-        let reaching = over && ![.sleep,.lieDown,.sit,.scroll,.dizzy,.gentle,.stretch].contains(pose.action)
+        let reaching = over && ![.sleep,.lieDown,.sit,.scroll,.dizzy,.gentle,.stretch,.loading,.volume].contains(pose.action)
         if pointerMode != .normal { pointer.hide(now:t) }
         else if hidden { showPointer() }
         // Idle animation can skip a frame, but even sub-point pointer motion
@@ -152,7 +160,7 @@ final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopove
         let rate = tapping ? 15.0:7.8
         // Retract before the first shoulder touches down. The target is
         // screen-fixed, while paws are already turning into the roll.
-        let retract = pose.action == .scroll ? 14.0:6.6
+        let retract = [.scroll,.dizzy,.gentle].contains(pose.action) ? 14.0:6.6
         reachPhase = min(1,max(0,reachPhase + min(dt,0.05)*(reaching ? rate:-retract)))
         let reach = reachPhase*reachPhase*(3-2*reachPhase)
         lastPaint = t

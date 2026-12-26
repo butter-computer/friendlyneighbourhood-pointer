@@ -142,7 +142,7 @@ private enum Plush: String {
         let center = h.scene.project(h.center)
         let tr = h.a.travel ?? .preview(h.a)
         let blink = max(0,1-abs(h.a.time.truncatingRemainder(dividingBy:cat ? 2.91:2.74)-2.3)/0.115)
-        let shut = max(blink,tr.asleep,h.scene.tuck,h.a.action == .gentle ? h.a.pulse:0)
+        let shut = max(blink,tr.asleep,h.scene.tuck,h.a.action == .gentle ? h.a.pulse:Gesture(h.a,tr).fall)
         let line = cat ? "8B7480":"2A2430"
         let ink = cat ? "1F2A44":"2A2430"
         let rx = 18-1.6*f.profile
