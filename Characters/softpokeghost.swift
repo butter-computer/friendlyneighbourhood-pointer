@@ -88,65 +88,142 @@ let family_softpokeghost:[Pal] = (0...2).map { i in
                     }
                 }
             }
+            if mist { return }
             let x = turn.midline*0.71+9*turn.ease(91,131)
             let width = 1-0.35*turn.ease(25,92)
             let voice = f.a.action == .volume ? f.a.pulse:0
-            p.group(x,baseline+(mist ? 6.4:5.4),0,width,1+0.25*voice) {
-                if !solid && !mist {
+            p.group(x,baseline+5.4,0,width,1+0.25*voice) {
+                if !solid {
                     // The notched upper and lower lips are part of Haunter's outline.
                     p.poly([(-14,-2),(-8,2),(-7,0.2),(-3,3),(-1,1),(2,3),(5,1),(6,2.3),(10,0.2),(10,1),(14,-2),(11,4),(6,6),(5,4.8),(1,7),(-2,5.5),(-4,6.5),(-7,4.5),(-8,5.5),(-12,2.7)],"F76C88")
                 } else {
                     let c = p.c
-                    let side = mist ? 11.7:14.5
+                    let side = 14.5
                     c.move(to:.init(x:-side,y:-1.8))
                     c.addCurve(to:.init(x:side,y:-1.8),control1:.init(x:-7,y:3.1),control2:.init(x:7,y:3.1))
                     c.addCurve(to:.init(x:-side,y:-1.8),control1:.init(x:9.2,y:9.7),control2:.init(x:-9.2,y:9.7))
                     c.closePath(); c.clip()
-                    p.oval(0,3.8,19,12,mist ? "D65E81":"FFF5E8")
-                    if mist {
-                        for d in [-1.0,1.0] { p.poly([(d*3.9,0),(d*6.5,5.85),(d*8.1,-0.5)],"FFF8F2") }
-                    } else {
-                        for j in -2...2 {
-                            let u = Double(j)*4.55
-                            p.line([(u,-1),(u*0.76,9)],edge,0.76)
-                        }
+                    p.oval(0,3.8,19,12,"FFF5E8")
+                    for j in -2...2 {
+                        let u = Double(j)*4.55
+                        p.line([(u,-1),(u*0.76,9)],edge,0.76)
                     }
                 }
             }
         }
-        if mist, let target = f.a.reach, target.amount>0.01 {
-            // At profile the mouth disappears around the orb. Let the
-            // tongue emerge from behind the nearest part of the lower rim.
-            // The rear attachment uses the target vector, never the sign of
-            // yaw, which flips abruptly at ±π.
-            let center = f.s.project(f.head.center)
-            let mx = turn.midline*0.71*turn.sign*f.head.size.x
-            let my = (turn.baseline+5.65)*f.head.size.y
-            let lip = SIMD2(mx*cos(turn.tilt)-my*sin(turn.tilt),mx*sin(turn.tilt)+my*cos(turn.tilt))
-            let goal = SIMD2(target.x-center.x,target.y-center.y)
-            let length = hypot(goal.x,goal.y)
-            let behind = turn.ease(61,105)
-            let rim = goal*(min(1,17.7/max(1,length)))
-            let base = SIMD2(center.x,center.y)+lip*(1-behind)+rim*behind
-            let t = target.amount
-            let span = (SIMD2(target.x,target.y)-base)*t
-            let tip = base+span
-            // Both tangents advance toward the target. Bound the bend by
-            // tongue length so a short tap can't fold back across the face.
-            let d = hypot(span.x,span.y)
-            let lift = min(0.32*d,5.8+sin(6*f.a.time)+2*f.tr.anticipation-2*f.tr.padPressure)
-            let normal = SIMD2(-span.y,span.x)*(span.x/max(1,d*d)*lift)
-            let control1 = base+span*0.30+normal
-            let control2 = base+span*0.68+normal*0.81
-            func pt(_ q:SIMD2<Double>)->Pt { (q.x,q.y) }
-            p.curve(pt(base),pt(control1),pt(control2),pt(tip),"F56989",(7.7+1.9*f.tr.padPressure)*sqrt(t))
-            if d>4 {
-                let mid = (base+3*control1+3*control2+tip)/8
-                p.curve(pt(base),pt((base+control1)/2),pt((base+2*control1+control2)/4),pt(mid),"C3446A",1.1*t)
-            }
-            let hold = Reach(x:tip.x,y:tip.y,amount:t)
-            f.a.carry?.draw(p,coat:coat,tongue:hold)
-        }
+        if mist { gastlyMouth(p,f,turn,coat) }
     }
     return Pal(id:["dex-092","dex-093","dex-094"][i],name:["Gastly","Haunter","Gengar"][i],family:"Gastly",stage:i+1,color:coat,power:"",draw:r.draw)
+}
+
+// The jaw, the tongue root and both fangs share a single local mouth frame.
+private func gastlyMouth(_ p:Pen,_ f:PocketFrame,_ turn:FaceTurn,_ coat:String) {
+    let c=p.c
+    let reach=f.a.reach
+    let amount=reach?.amount ?? 0
+    func smooth(_ v:Double)->Double { let u=max(0,min(1,v)); return u*u*(3-2*u) }
+    let open=smooth(amount*2.8)
+    let x=turn.midline*0.71+9*turn.ease(91,131)
+    let y=turn.baseline+1.4
+    let width=1-0.35*turn.ease(25,92)
+    let height=1+0.25*(f.a.action == .volume ? f.a.pulse:0)
+    func inside(_ art:()->Void) {
+        turn.clipped(p) {
+            p.group(x,y,0,width,height) {
+                let jaw=9.7+2.35*open
+                c.move(to:.init(x:-11.7,y:-1.8))
+                c.addCurve(to:.init(x:11.7,y:-1.8),control1:.init(x:-7,y:3.1),control2:.init(x:7,y:3.1))
+                c.addCurve(to:.init(x:-11.7,y:-1.8),control1:.init(x:9.2,y:jaw),control2:.init(x:-9.2,y:jaw))
+                c.closePath(); c.clip()
+                art()
+            }
+        }
+    }
+    inside {
+        p.oval(0,3.8,19,12,"D65E81")
+        p.alpha(open) { p.oval(0,3.8,19,12,"842948") }
+    }
+    var grip:Reach?
+    if let target=reach, amount>0.001 {
+        let center=f.s.project(f.head.center)
+        let origin=SIMD2(center.x,center.y)
+        let size=f.head.size
+        let down=SIMD2(-sin(turn.tilt),cos(turn.tilt))
+        let right=SIMD2(down.y,-down.x)
+        let goal=SIMD2(target.x,target.y)
+        let axis=goal-origin
+        let distance=hypot(axis.x,axis.y)
+        let lip=origin+right*(x*turn.sign*size.x)+down*((y+5.45*height)*size.y)
+        // At the far cheek the tongue disappears behind the orb. Its hidden
+        // root follows the target continuously across the rear-facing seam.
+        let behind=turn.ease(82,119)
+        let rim=origin+axis*min(1,15.1/max(1,distance))
+        let root=lip+(rim-lip)*behind
+        let extensionTime=amount*smooth(amount*3.5)
+        let tip=root+(goal-root)*extensionTime
+        p.group {
+            if turn.angle>71 {
+                // Match the head's projected ellipse. Reveal the visible
+                // length progressively instead of drawing a cap on its back.
+                let hide=turn.ease(71,111)
+                let rx=hypot(18*f.s.c,16*f.s.s)*size.x*hide
+                let ry=hypot(0.954*17*size.y,0.3*hypot(18*f.s.s,16*f.s.c)*size.x)*hide
+                c.addRect(CGRect(x:-100,y:-100,width:200,height:200))
+                c.addEllipse(in:CGRect(x:center.x-rx,y:center.y-ry,width:2*rx,height:2*ry))
+                c.clip(using:.evenOdd)
+            }
+            tongue(p,root,tip,right,width*size.x,open,amount,f)
+        }
+        grip=Reach(x:tip.x,y:tip.y,amount:amount)
+    }
+    inside {
+        for d in [-1.0,1.0] { p.poly([(d*3.9,0),(d*6.5,5.85),(d*8.1,-0.5)],"FFF8F2") }
+    }
+    if let grip { f.a.carry?.draw(p,coat:coat,tongue:grip) }
+}
+
+// A single contour from the inside of the mouth to the contact pad. The root
+// grows first, the free end unfurls, then flattens slightly on contact.
+private func tongue(_ p:Pen,_ root:SIMD2<Double>,_ tip:SIMD2<Double>,_ right:SIMD2<Double>,
+                    _ width:Double,_ open:Double,_ amount:Double,_ f:PocketFrame) {
+    typealias Point=SIMD2<Double>
+    func xy(_ v:Point)->CGPoint { .init(x:v.x,y:v.y) }
+    let c=p.c
+    let span=tip-root, length=hypot(span.x,span.y)
+    let dir=span/max(0.001,length)
+    let pressure=f.tr.padPressure
+    let tangent=Point(dir.y,-dir.x)
+    let base=right*(5.15*width*open)
+    let bend=min(0.28*length,5.25+0.7*sin(6*f.a.time)-pressure)
+    let flex = -tangent*(bend*dir.x)
+    let a=root+span*0.26+flex
+    let b=root+span*0.64+flex*0.93
+    let end=tip-b
+    let forward=end/max(0.001,hypot(end.x,end.y))
+    let pad=Point(forward.y,-forward.x)
+    let radius=(3.55+0.75*pressure)*sqrt(amount)
+    let edge=pad*radius
+    let cap=forward*(radius*(1.02-0.14*pressure))
+    let crown=Point(right.y,-right.x)*(2.45*open)
+    let k=0.55228475
+    c.move(to:xy(root-base))
+    c.addCurve(to:xy(tip-edge),control1:xy(a-base),control2:xy(b-edge))
+    c.addCurve(to:xy(tip+cap),control1:xy(tip-edge+cap*k),control2:xy(tip+cap-edge*k))
+    c.addCurve(to:xy(tip+edge),control1:xy(tip+cap+edge*k),control2:xy(tip+edge+cap*k))
+    c.addCurve(to:xy(root+base),control1:xy(b+edge),control2:xy(a+base))
+    c.addCurve(to:xy(root+crown),control1:xy(root+base+crown*k),control2:xy(root+crown+base*k))
+    c.addCurve(to:xy(root-base),control1:xy(root+crown-base*k),control2:xy(root-base+crown*k))
+    c.closePath()
+    guard let outline=c.path else {return}
+    c.setFillColor(p.color("F56989")); c.fillPath()
+    // The crease narrows to nothing before the tip.
+    let mid=(root+3*a+3*b+tip)/8
+    let crease=right*(0.68*open)
+    c.saveGState(); c.addPath(outline); c.clip()
+    c.move(to:xy(root-crease))
+    c.addQuadCurve(to:xy(mid),control:xy((root+a)/2-crease))
+    c.addQuadCurve(to:xy(root+crease),control:xy((root+a)/2+crease))
+    c.closePath()
+    c.setFillColor(p.color("CE4068")); c.fillPath()
+    c.restoreGState()
 }
