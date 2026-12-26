@@ -20,7 +20,7 @@ const interactive = 'a,button:not(.toy),blockquote,dialog'
 
 export function playground(arena, switchPhoto) {
   const $ = (s) => document.querySelector(s)
-  const layer = $('.overlay'),
+  const dialog = $('dialog'),
     canvas = $('.pal'),
     ctx = canvas.getContext('2d')
   const rotor = $('.rotor')
@@ -34,7 +34,6 @@ export function playground(arena, switchPhoto) {
   let w,
     h,
     pageH,
-    narrow,
     center,
     target,
     previous,
@@ -43,6 +42,7 @@ export function playground(arena, switchPhoto) {
   let down,
     action,
     hovering = false,
+    onPortrait = false,
     fit = 1,
     active = false
   let trail = [],
@@ -62,10 +62,7 @@ export function playground(arena, switchPhoto) {
     w = root.clientWidth
     h = innerHeight
     pageH = arena.clientHeight
-    narrow = w <= 700
-    center = narrow
-      ? { x: w * 0.5, y: pageH * 0.774 - scrollY }
-      : { x: w * (w < 1000 ? 0.863 : 0.838), y: pageH * 0.48 - scrollY }
+    center = { x: w / 2, y: pageH / 2 - scrollY }
     if (!active) target = previous = center
     schedule()
   }
@@ -122,7 +119,10 @@ export function playground(arena, switchPhoto) {
     action = null
     trail = []
     lastInput = time()
-    if (!active) load('idle')
+    if (active && !reduced.matches) {
+      canvas.classList.remove('change')
+      requestAnimationFrame(() => canvas.classList.add('change'))
+    }
     load('rest', pendingPhoto?.id === member.id ? pendingPhoto.image : null)
     pendingPhoto = null
     loadMotion()
@@ -139,7 +139,7 @@ export function playground(arena, switchPhoto) {
     const id = key + ':' + row + ':' + frame + ':' + flip
     if (stamp === id) return
     stamp = id
-    const side = image.naturalWidth / (key === 'rest' ? 16 : key === 'idle' ? 4 : 32)
+    const side = image.naturalWidth / (key === 'rest' ? 16 : 32)
     // Keep the canvas small while tracking. Drawing a crop never resizes it.
     const size = canvas.width,
       span = (extent * size) / 164,
@@ -151,6 +151,10 @@ export function playground(arena, switchPhoto) {
   function show(kind, reverse = false, delta = 24) {
     const t = time()
     if (reduced.matches) return
+    if (!active) {
+      const slot = $('.photo[aria-pressed=true]').getBoundingClientRect()
+      track({ x: slot.right + 10, y: slot.top + slot.height * 0.6 }, false)
+    }
     if (kind === 'roll') {
       const ongoing = action?.kind === 'roll'
       wheel.push(reverse, ongoing ? Math.min(180, delta * 2) : 720)
@@ -177,6 +181,11 @@ export function playground(arena, switchPhoto) {
     if (wheel.speed) {
       wheel.step(dt)
       rotor.setAttribute('transform', 'rotate(' + wheel.angle + ')')
+    }
+    // Let the cursor fade in place when it leaves the viewport.
+    if (!active) {
+      if (wheel.speed && !reduced.matches) schedule()
+      return
     }
     if (action?.roll) {
       action.roll.advance(t)
@@ -240,18 +249,15 @@ export function playground(arena, switchPhoto) {
           run ? 152 : 132,
           flip,
         )
-      } else if (active && (motion.turning || Math.abs(Math.cos(motion.yaw) - Math.cos(0.52)) > 0.06)) {
+      } else if (motion.turning || Math.abs(Math.cos(motion.yaw) - Math.cos(0.52)) > 0.06) {
         draw('walk', 19, Math.round(fraction * 18), 132, flip)
-      } else if (active && still > 15000) reaction = 'sleep'
-      else if (active && still > 9000) reaction = 'lie'
-      else if (active && still > 6500 && still < 7920) reaction = 'stretch'
-      else if (active && still > 4000) reaction = 'sit'
+      } else if (still > 15000) reaction = 'sleep'
+      else if (still > 9000) reaction = 'lie'
+      else if (still > 6500 && still < 7920) reaction = 'stretch'
+      else if (still > 4000) reaction = 'sit'
       else reaction = 'idle'
     }
-    if (reaction === 'idle' && !active && files.idle) {
-      const i = reduced.matches ? 3 : Math.floor(((t % 3000) * 16) / 3000)
-      draw('idle', Math.floor(i / 4), i % 4, 114, false)
-    } else if (reaction) {
+    if (reaction) {
       const [row, frames, duration, extent] = rest[reaction]
       let progress = action ? u : (t % duration) / duration
       if (reduced.matches) progress = 0.14
@@ -264,7 +270,7 @@ export function playground(arena, switchPhoto) {
     // The cursor is drawn by the OS. Aim the projected contact at that same
     // point. A turn can spend only part of the actual pointer displacement
     // on moving the torso, so coming to rest never produces a sideways slide.
-    const goal = active ? (hovering ? 0.76 : 1) : narrow ? 1.24 : Math.min(2.1, w / 520)
+    const goal = onPortrait ? 0.44 : hovering ? 0.72 : 1
     fit = reduced.matches || !anchored ? goal : damp(fit, goal, goal < fit ? 21 : 14, dt)
     if (Math.abs(fit - goal) < 0.002) fit = goal
     const scale = fit
@@ -288,15 +294,15 @@ export function playground(arena, switchPhoto) {
         : 1
     offsetX += (x - offsetX) * correction
     offsetY += (y - offsetY) * correction
-    anchored = active
+    anchored = true
     // Bank underneath the top edge, like the desktop overlay at the menu bar.
-    const upper = active ? clamp((92 - target.y / scale) / 88, 0, 1) : 0
+    const upper = clamp((92 - target.y / scale) / 88, 0, 1)
     const angleOffset =
       (2.64 + 0.5 * clamp((80 - (w - target.x) / scale) / 70, 0, 1)) * upper * upper * (3 - 2 * upper)
     const c = Math.cos(angleOffset),
       s = Math.sin(angleOffset)
-    const cx = active ? target.x - scale * (offsetX * c - offsetY * s) : center.x
-    const cy = active ? target.y - scale * (offsetY * c + offsetX * s) : center.y
+    const cx = target.x - scale * (offsetX * c - offsetY * s)
+    const cy = target.y - scale * (offsetY * c + offsetX * s)
     const half = canvas.width / 2
     canvas.style.transform = `translate3d(${cx - half}px,${cy - half}px,0) rotate(${angleOffset}rad) scale(${(164 * scale) / canvas.width})`
     if (!reduced.matches) {
@@ -305,13 +311,13 @@ export function playground(arena, switchPhoto) {
         (reach > 0 && reach < 1) ||
         action ||
         walking ||
-        (active && still > 6500 && still < 7920) ||
+        (still > 6500 && still < 7920) ||
         motion.turning ||
         trail.length ||
         fit !== goal ||
         motion.still < 0.15 ||
         (down && !held && !drag)
-      schedule(hot ? 0 : active && motion.still < 1.1 ? 30 : active ? 60 : 150)
+      schedule(hot ? 0 : motion.still < 1.1 ? 30 : 60)
     }
   }
   // A short, bounded stroke history is sufficient for shakes and loops.
@@ -348,6 +354,7 @@ export function playground(arena, switchPhoto) {
       previous = p
       motion = new Motion()
       anchored = false
+      canvas.classList.add('tracking')
     }
     active = true
     target = p
@@ -357,8 +364,19 @@ export function playground(arena, switchPhoto) {
   }
   function place(el, x, y, r) {
     // Keep the install button and footer reachable even on small screens.
+    r = Math.max(r, clamp(w * 0.025, 24, 39))
+    const cast = $('.stage').getBoundingClientRect()
+    const top = cast.top + scrollY - cast.height * 0.68
+    if (
+      x > cast.left - r &&
+      x < cast.right + r &&
+      y > top - r &&
+      y < cast.top + scrollY + cast.height * 0.42 + r
+    ) {
+      y = top - r - 5
+    }
     const cta = $('.install .primary').getBoundingClientRect()
-    const footer = $('footer button').getBoundingClientRect()
+    const footer = $('footer').getBoundingClientRect()
     if (x > footer.left - r && x < footer.right + r && y > footer.top + scrollY - r)
       y = footer.top + scrollY - r - 8
     if (
@@ -371,11 +389,18 @@ export function playground(arena, switchPhoto) {
       if (side >= r && side <= w - r) x = side
       else y = cta.bottom + scrollY + r + 10
     }
+    if (!el.classList.contains('placed')) {
+      const focused = document.activeElement === el
+      arena.append(el)
+      if (focused) el.focus({ preventScroll: true })
+      el.classList.add('placed')
+      if (!$('.objects .toy')) $('.drag').classList.add('empty')
+    }
     el.style.left = (clamp(x, r, w - r) / w) * 100 + '%'
     el.style.top = (clamp(y, r, pageH - r) / pageH) * 100 + '%'
   }
   function move(e) {
-    if (!e.isPrimary || (down && down.id !== e.pointerId)) return
+    if (dialog.open || !e.isPrimary || (down && down.id !== e.pointerId)) return
     const pt = point(e)
     if (down && (down.drag || distance(pt, down) > 5)) {
       down.drag = true
@@ -386,7 +411,7 @@ export function playground(arena, switchPhoto) {
         // While decoding the sheet or with motion paused, move the print
         // itself. Otherwise the pal's native grip replaces it in render().
         if (reduced.matches || !files.grip)
-          toy.style.transform = `translate3d(${e.pageX - down.originX}px,${e.pageY - down.originY}px,0)`
+          toy.style.transform = `translate3d(${pt.x - down.x}px,${pt.y - down.y}px,0)`
       }
     } else if (!down) {
       if (action && ['gentle', 'dizzy', 'love'].includes(action.kind) && distance(pt, target) > 6)
@@ -401,13 +426,14 @@ export function playground(arena, switchPhoto) {
       ['left', 'right', 'both'].includes(action.kind)
     )
       action = null
+    onPortrait = !down?.drag && !!e.target.closest('.photo')
     track(pt, !down?.drag && !!e.target.closest(interactive))
   }
   function leave() {
     if (down) return
-    load('idle')
+    canvas.classList.remove('tracking', 'change')
     reach = 0
-    active = hovering = anchored = false
+    active = hovering = onPortrait = anchored = false
     action = null
     trail = []
     motion = new Motion()
@@ -420,12 +446,9 @@ export function playground(arena, switchPhoto) {
     down = null
     const dropped =
       e.type === 'pointerup' && e.clientX >= 0 && e.clientY >= 0 && e.clientX < w && e.clientY < h
+    if (dropped && toy?.dataset.photo) switchPhoto(toy)
     if (toy && drag) {
-      if (toy.dataset.photo) {
-        // Exchange the picture in its original slot. A cancelled drag keeps
-        // the same print and the same pal.
-        if (dropped) switchPhoto(toy)
-      } else if (dropped) place(toy, e.pageX, e.pageY, r)
+      if (dropped && !toy.dataset.photo) place(toy, e.pageX, e.pageY, r)
       toy.style.transform = ''
       toy.classList.remove('held', 'carrying')
     }
@@ -434,7 +457,7 @@ export function playground(arena, switchPhoto) {
     else schedule()
   }
   function press(e) {
-    if (!e.isPrimary || down || e.button > 2) return
+    if (dialog.open || !e.isPrimary || down || e.button > 2) return
     const pt = point(e)
     const toy = e.target.closest('.toy')
     const control = e.target.closest(interactive)
@@ -442,18 +465,15 @@ export function playground(arena, switchPhoto) {
     // dialogs, selection, keyboard focus and form controls native.
     if (!control && e.button === 0) {
       down = { id: e.pointerId, ...pt, t: time(), toy, r: toy?.offsetWidth / 2 }
-      if (toy) {
-        if (toy.dataset.photo) {
-          const id = toy.dataset.photo
-          const image = prepare(id, 'rest')
-          pendingPhoto = { id, image }
-          image.decode().catch(() => {})
-        }
-        down.originX = toy.offsetLeft
-        down.originY = toy.offsetTop
+      if (toy?.dataset.photo) {
+        const id = toy.dataset.photo
+        const image = prepare(id, 'rest')
+        pendingPhoto = { id, image }
+        image.decode().catch(() => {})
       }
       e.target.setPointerCapture(e.pointerId)
     }
+    onPortrait = !!toy?.dataset.photo
     track(pt, !!control)
     show(['left', 'both', 'right'][e.button])
   }
@@ -471,7 +491,8 @@ export function playground(arena, switchPhoto) {
   document.addEventListener(
     'wheel',
     (e) => {
-      if (e.ctrlKey || !e.deltaY || reduced.matches || down || e.target.closest('dialog')) return
+      if (dialog.open || e.ctrlKey || !e.deltaY || reduced.matches || down || e.target.closest('dialog'))
+        return
       show('roll', e.deltaY < 0, Math.abs(e.deltaY) * (e.deltaMode ? 36 : 1))
     },
     { passive: true },
@@ -488,7 +509,8 @@ export function playground(arena, switchPhoto) {
     const v = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key]
     if (v) {
       e.preventDefault()
-      const at = item ? { x: item.offsetLeft, y: item.offsetTop - scrollY } : target
+      const rect = item?.getBoundingClientRect()
+      const at = item ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : target
       const pt = { x: clamp(at.x + v[0] * 18, 0, w), y: clamp(at.y + v[1] * 18, 0, h) }
       if (item) place(item, pt.x, pt.y + scrollY, item.offsetWidth / 2)
       track(pt, false)
@@ -509,17 +531,10 @@ export function playground(arena, switchPhoto) {
     loadMotion()
     schedule()
   }
-  // A modal lives in the browser's top layer. Move only the click-through
-  // canvas into it, never the active form elements or the toy layer.
-  const syncLayer = () => {
-    const dialog = $('dialog[open]')
-    if (!dialog) hovering = false
-    ;(dialog || $('main')).append(layer)
-    schedule()
-  }
-  const observer = new MutationObserver(syncLayer)
-  for (const dialog of document.querySelectorAll('dialog'))
-    observer.observe(dialog, { attributes: true, attributeFilter: ['open'] })
+  // Keep the install text clear and resume tracking on the next pointer move.
+  new MutationObserver(() => {
+    if (dialog.open) leave()
+  }).observe(dialog, { attributes: true, attributeFilter: ['open'] })
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       cancelAnimationFrame(raf)
@@ -527,12 +542,12 @@ export function playground(arena, switchPhoto) {
       clearTimeout(timer)
     } else schedule()
   })
-  // After a touch scroll the initial illustration stays with its content.
+  // Start keyboard movement from the visible center after a touch scroll.
   window.addEventListener(
     'scroll',
     () => {
-      if (!active && narrow) {
-        center.y = pageH * 0.774 - scrollY
+      if (!active) {
+        center.y = pageH / 2 - scrollY
         schedule()
       }
     },

@@ -6,8 +6,8 @@ const shapes = {
   check: '<path d="m4 13 5 5L20 6"/>',
   close: '<path d="M5 5l14 14M5 19 19 5"/>',
   love: '<path d="M12 21C-9 7 8-2 12 7c5-9 21 0 0 14Z"/>',
-  paw: '<g fill="currentColor" stroke="none"><ellipse cx="4" cy="10" rx="2.5" ry="3.5"/><ellipse cx="20" cy="10" rx="2.5" ry="3.5"/><ellipse cx="9" cy="5" rx="2.5" ry="3.5"/><ellipse cx="15" cy="5" rx="2.5" ry="3.5"/><path d="M5 18q7-15 14 0 2 6-7 3-9 3-7-3"/></g>',
-  right: '<path d="M4 12h16m-6-6 6 6-6 6"/>',
+  apple:
+    '<path fill="currentColor" stroke="none" d="M16.5 1.2c.1 1.2-.5 2.6-1.3 3.5-.8.9-2 1.5-3.2 1.4-.1-1.3.5-2.5 1.3-3.4.8-.9 2.1-1.5 3.2-1.5ZM20.9 17c-.4 1.1-.9 2.1-1.6 3.2-1 1.4-1.9 2.8-3.5 2.8-1.4 0-1.9-.9-3.7-.9s-2.4.9-3.8.9c-1.5 0-2.6-1.5-3.5-2.9-1.9-2.8-3.3-7.8-1.3-11.1 1-1.7 2.7-2.8 4.6-2.8 1.5 0 2.9 1 3.9 1 1 0 2.7-1.3 4.5-1.1.8 0 3 .3 4.3 2.3-3.8 2.2-3.4 7.1.1 8.6Z"/>',
 }
 export function icon(key) {
   return `<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.95" stroke-linejoin="round" stroke-linecap="round" fill="none">${shapes[key]}</svg>`
@@ -22,9 +22,6 @@ const art = {
 }
 export const toy = (name) =>
   `<svg viewBox="0 0 100 100" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${art[name]}</svg>`
-export const arrow =
-  '<svg aria-hidden="true" viewBox="0 0 98 67" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M93 6C76 41 38 44 37 29 36 16 65 18 47 41 36 54 22 56 6 56M15 46 5 56l13 7"/></svg>'
-
 // Folded paper blades rotate independently of the handle and enamel pin.
 const paper = [
   ['#ff8771', '#dd5148'],

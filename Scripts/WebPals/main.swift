@@ -29,11 +29,14 @@ let webPals = ["soot","dex-133","dex-092","puddle"].map { id in
     guard let pal = catalog.first(where: { $0.id == id }) else { fatalError("Missing web pal " + id) }
     return pal
 }
-writePNG(bitmap(144*webPals.count,144) { pen in
-    for (i,pal) in webPals.enumerated() {
-        draw(pal,pen,.sample(.idle,0.22,angle:0.34),i*144,0,144,103)
-    }
-},out+"/picker.png")
+let perchesOnly = CommandLine.arguments.contains("--perches-only")
+if !perchesOnly {
+    writePNG(bitmap(144*webPals.count,144) { pen in
+        for (i,pal) in webPals.enumerated() {
+            draw(pal,pen,.sample(.idle,0.22,angle:0.34),i*144,0,144,103)
+        }
+    },out+"/picker.png")
+}
 
 // Static gesture timelines match Action.duration. The browser chooses the
 // frame from elapsed time, independently of the display refresh rate.
@@ -69,10 +72,37 @@ for pal in webPals {
         return [a.x,a.y,b.x,b.y].map { ($0*100).rounded()/100 }
     }
     members.append(["id":pal.id,"name":pal.name,"paws":paws])
-    // Larger idle artwork is shown before the first pointer event.
-    sheet(pal, "idle", 384, 4, 4) { x, y in
-        return (.sample(.idle,Double(y*4+x)/16,angle:0.42),114)
+    // Each pal demonstrates a different interaction above the wordmark.
+    // Sample a whole number of cycles so the last stride flows into the first.
+    sheet(pal, "perch", 256, 8, 8) { x, y in
+        let u = Double(y*8+x)/64
+        switch pal.id {
+        case "soot":
+            let t = u*3
+            var keys = KeyBeats()
+            for strike in [0.03,0.25,0.46,0.68,1.03,1.22,1.83,2.05,2.27,2.5] where strike<=t {
+                keys.strike(strike)
+            }
+            return (keys.pose(t,pal,1),114)
+        case "puddle":
+            return (grip(4,u,true),114)
+        case "dex-092":
+            let t = min(1,max(0,(u-0.09)/0.82))
+            return (.sample(.scroll,t*t*(3-2*t),angle:0.51),114)
+        case "dex-133":
+            // Integrate speed over the loop instead of resetting phase when
+            // the gait changes. Four steps, with the sprint in the middle.
+            let phase = 2 * Double.pi * u
+            let stride = 4*u - 1.5*sin(phase)/(2 * .pi)
+            let blend = (1-cos(phase))*0.5
+            var a = Pose.sample(.walk,u,angle:0.90)
+            a.travel = Travel(cycle:stride.truncatingRemainder(dividingBy:1),
+                              weight:1,fast:blend,extensionPhase:blend)
+            return (a,136)
+        default: fatalError("Missing wordmark animation for " + pal.id)
+        }
     }
+    if perchesOnly { continue }
     sheet(pal, "walk", 120, 32, 20) { x, y in
         if y == 19 { return (.sample(.idle,0.22,angle:Double(min(x,18)) * .pi/18),132) }
         return (.sample(.walk,Double(x)/32,angle:Double(y) * .pi/18),132)
@@ -138,5 +168,7 @@ for pal in webPals {
         fatalError("Missing timeline")
     }
 }
-try JSONSerialization.data(withJSONObject:members,options:[.sortedKeys])
-    .write(to:URL(fileURLWithPath:out+"/pals.json"))
+if !perchesOnly {
+    try JSONSerialization.data(withJSONObject:members,options:[.sortedKeys])
+        .write(to:URL(fileURLWithPath:out+"/pals.json"))
+}

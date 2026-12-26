@@ -11,12 +11,18 @@ assert.deepEqual(
   ['soot', 'dex-133', 'dex-092', 'puddle'],
 )
 for (const { id, paws } of pals) {
+  // A missing row or incorrect cell size would flash another pose mid-loop.
+  const sheet = readFileSync(new URL(id + '-perch.webp', assets))
+  assert.equal(sheet.toString('ascii', 8, 16), 'WEBPVP8L')
+  const size = sheet.readUInt32LE(21)
+  assert.equal(1 + (size & 0x3fff), 8 * 256)
+  assert.equal(1 + ((size >>> 14) & 0x3fff), 8 * 256)
   assert.equal(paws.length, 13)
   for (const contacts of paws) {
     assert.equal(contacts.length, 4)
     assert.ok(contacts.every((n) => Number.isFinite(n) && Math.abs(n) < 60))
   }
-  for (const type of ['idle', 'walk', 'run', 'grip', 'tap', 'rest', 'roll']) {
+  for (const type of ['walk', 'run', 'grip', 'tap', 'rest', 'roll']) {
     assert.ok(statSync(new URL(id + '-' + type + '.webp', assets)).size > 0)
   }
 }
@@ -118,5 +124,5 @@ const circle = Array.from({ length: 65 }, (_, i) => ({
 assert.ok(loop([{ x: 110, y: 200, t: -40 }, ...circle]))
 assert.ok(!loop(circle.map((p) => ({ ...p, x: 0 }))))
 console.log(
-  'All pal assets, contacts, 300 photo swaps, pinwheel, click frames, gestures, and motion traces at 30–144 Hz passed.',
+  'All four 64-frame loops, pal assets, contacts, 300 photo swaps, pinwheel, click frames, gestures, and motion traces at 30–144 Hz passed.',
 )
