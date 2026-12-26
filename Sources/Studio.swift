@@ -78,30 +78,55 @@ private struct PalTile: View {
 struct PalPicker: View {
     static let size = NSSize(width:374,height:436)
     @ObservedObject var desktop: Desktop
+    @State private var copied = false
+    @State private var copyFailed = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     private var accent: Color { pickerAccent(scheme) }
 
     private var tiles: some View {
         LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:8),count:3),spacing:8) {
-            ForEach(catalog.indices,id:\.self) { i in
-                PalTile(pal:catalog[i],selected:i==desktop.index) {
+            ForEach(desktop.pets.indices,id:\.self) { i in
+                PalTile(pal:desktop.pets[i],selected:i==desktop.index) {
                     if i != desktop.index { desktop.index = i }
                 }
             }
         }
     }
 
+    @ViewBuilder private var grid: some View {
+        if #available(macOS 26.0, *) {
+            GlassEffectContainer(spacing:3) { tiles }
+        } else { tiles }
+    }
+
     var body: some View {
         VStack(spacing:0) {
             HStack(spacing:7) {
                 Image(systemName:"pawprint.fill").foregroundStyle(accent).font(.system(size:16))
-                Text("Pointer Pals").font(.system(size:17,weight:.bold,design:.rounded))
+                Text("Pawsy").font(.system(size:17,weight:.bold,design:.rounded))
                 Spacer()
-            }.padding(.top,15).padding(.bottom,12)
-            if #available(macOS 26.0, *) {
-                GlassEffectContainer(spacing:3) { tiles }
-            } else { tiles }
+                Button {
+                    copied = CustomPals.copyPrompt()
+                    copyFailed = !copied
+                } label: {
+                    Label(copied ? "Prompt copied" : copyFailed ? "Retry" : "Add",
+                          systemImage:copied ? "checkmark" : "plus")
+                        .font(.system(size:12,weight:.semibold,design:.rounded))
+                        .padding(.horizontal,4)
+                }
+                .buttonStyle(.bordered).buttonBorderShape(.capsule)
+                .help("Copy a prompt for your coding agent to create a custom pal")
+                .accessibilityLabel(copied ? "Prompt copied" : "Add a pal by copying an agent prompt")
+                .task(id:copied) {
+                    guard copied else { return }
+                    try? await Task.sleep(for:.seconds(2))
+                    if !Task.isCancelled { copied = false }
+                }
+            }.frame(height:24).padding(.top,12).padding(.bottom,10)
+            if desktop.pets.count > 9 {
+                ScrollView { grid.padding(.vertical,2) }
+            } else { grid }
             Spacer(minLength:10)
             Divider()
             HStack(spacing:8) {

@@ -1,4 +1,4 @@
-# Working on Pointer Pals
+# Working on Pawsy
 
 Run commands from the repository root. The Swift build targets macOS 14 and uses the macOS 26 SDK for the glass controls. A Metal-capable Mac is required for the Biscuit and Puddle renderer.
 
@@ -6,7 +6,7 @@ Run commands from the repository root. The Swift build targets macOS 14 and uses
 
 ```sh
 ./install.sh --test
-exe=".build/Pointer Pals.app/Contents/MacOS/PointerPals"
+exe=".build/Pawsy.app/Contents/MacOS/Pawsy"
 "$exe" --verify-all
 "$exe" --verify-turns
 "$exe" --verify-rolls

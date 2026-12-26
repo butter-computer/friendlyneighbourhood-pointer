@@ -1,4 +1,4 @@
 interface:
-  display_name: "Pointer Pal Creator"
+  display_name: "Pawsy Character Creator"
   short_description: "Animate and verify original macOS cursor companions"
-  default_prompt: "Use $pointer-pal-creator to add a new original evolution family to Pointer Pals and review every move."
+  default_prompt: "Use $pointer-pal-creator to add a new original evolution family to Pawsy and review every move."

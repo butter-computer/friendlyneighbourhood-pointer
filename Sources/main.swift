@@ -2,8 +2,20 @@ import AppKit
 
 let args = CommandLine.arguments
 switch args.dropFirst().first {
+case "--add-pal","--preview-pal","--list-pals":
+    do { try CustomPals.command(args) }
+    catch {
+        fputs("Pawsy: \(error)\n",stderr)
+        exit(1)
+    }
 case "--icon": icon(args[2])
 case "--check-controls": checkControls(args[2])
+case "--request-accessibility":
+    // Ask from the signed app itself, only on an explicit request.
+    let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+    if !AXIsProcessTrustedWithOptions([prompt:true] as CFDictionary) {
+        RunLoop.current.run(until:Date().addingTimeInterval(1))
+    }
 case "--verify-all": validate(catalog,samples:24,eachDirection:true)
 case "--verify-turns": validate(catalog,samples:8,eachDirection:true,directions:360,actions:[.run])
 case "--verify-rolls": validate(catalog,samples:48,eachDirection:true,directions:24,actions:[.scroll])

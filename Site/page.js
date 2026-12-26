@@ -1,9 +1,9 @@
 import { icon, toy, pinwheel } from './art.js?v=cat1'
-import { playground } from './play.js?v=cat1'
+import { playground } from './play.js?v=cat3'
 import { followTyping } from './demos.js?v=cat1'
 
 const repo = 'https://github.com/butter-computer/friendlyneighbourhood-pointer'
-const prompt = `Install Friendly Neighbourhood Pointer on my Mac from ${repo}. Follow agentinstall.md, explain any permission prompts and verify that the high-five cat opens the menu bar picker.`
+const prompt = `Install Pawsy on my Mac from ${repo}. Follow agentinstall.md, explain any permission prompts and verify that the high-five cat opens the menu bar picker.`
 const [cat] = await fetch('./assets/pals/pals.json?v=cat1').then((r) => r.json())
 const $ = (s) => document.querySelector(s)
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
@@ -11,7 +11,6 @@ const motion = matchMedia('(prefers-reduced-motion: reduce)')
 const installButton = `<button class="primary" aria-haspopup="dialog" data-open="install">${icon('apple')}Install for Mac<span class="free">Free</span></button>`
 document.body.innerHTML = `
 <header>
-  <img class="logo" src="assets/icon.png" width="46" height="46" alt="Pointer Pals" draggable="false">
   <a class="git" href="${repo}" target="_blank" rel="noopener" aria-label="GitHub">${icon('github')}</a>
 </header>
 <main>
@@ -55,10 +54,8 @@ document.body.innerHTML = `
   </button>
   <span class="sr" aria-live="polite" id="copyNotice"></span>
   <div class="links">
-    <button class="previewPrompt" aria-expanded="false" aria-controls="prompt">View prompt</button>
     <a class="manual" href="${repo}#install" target="_blank" rel="noopener">Install manually ${icon('arrow')}</a>
   </div>
-  <div id="prompt" inert><div><blockquote tabindex="0">${prompt}</blockquote></div></div>
 </dialog>
 <span class="sr" aria-live="polite" id="notice"></span>`
 
@@ -96,14 +93,6 @@ for (const opener of document.querySelectorAll('[data-open]')) opener.onclick = 
 for (const button of document.querySelectorAll('[data-gesture]')) {
   button.onclick = () => play.show(button.dataset.gesture)
 }
-const previewPrompt = $('.previewPrompt')
-function revealPrompt(show) {
-  $('#prompt').inert = !show
-  previewPrompt.setAttribute('aria-expanded', String(show))
-  previewPrompt.textContent = show ? 'Hide prompt' : 'View prompt'
-}
-previewPrompt.onclick = () => revealPrompt($('#prompt').inert)
-dialog.onclose = () => revealPrompt(false)
 let resetCopy
 const copy = $('.copy')
 copy.onclick = async () => {
@@ -112,9 +101,8 @@ copy.onclick = async () => {
     copy.classList.add('copied')
     $('#copyNotice').textContent = 'Install prompt copied'
   } catch {
-    revealPrompt(true)
-    getSelection().selectAllChildren($('blockquote'))
-    $('.copy span:first-child').textContent = 'Selected · Press ⌘C to copy'
+    $('#copyNotice').textContent = 'Copy blocked. Use Install manually below.'
+    $('.copy span:first-child').textContent = 'Copy blocked'
   }
   clearTimeout(resetCopy)
   resetCopy = setTimeout(() => {

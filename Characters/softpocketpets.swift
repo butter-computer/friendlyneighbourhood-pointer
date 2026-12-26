@@ -28,6 +28,8 @@ private final class PocketStage {
     }
     private var models = [String:Mesh]()
     private var buffers:Targets?
+    private let colorSpace = CGColorSpaceCreateDeviceRGB()
+    private var poseBuffer:MTLBuffer?
     private struct Targets {
         let aa,z,coat,first,second,joined,frame:MTLTexture
         init(_ device:MTLDevice,_ n:Int) {
@@ -76,11 +78,15 @@ private final class PocketStage {
     }
     // Copy immediately. JavaScriptCore only guarantees the backing store
     // remains valid up to the next call into the JS runtime.
-    private func buffer(_ v:JSValue)->MTLBuffer {
+    private func buffer(_ v:JSValue,reusing storage:MTLBuffer? = nil)->MTLBuffer {
         let ctx = js.jsGlobalContextRef!
         let ref = v.jsValueRef!
         let count = JSObjectGetTypedArrayByteLength(ctx,ref,nil)
         let ptr = JSObjectGetTypedArrayBytesPtr(ctx,ref,nil)!
+        if let storage, storage.length >= count {
+            storage.contents().copyMemory(from:ptr,byteCount:count)
+            return storage
+        }
         return device.makeBuffer(bytes:ptr,length:count,options:.storageModeShared)!
     }
     func draw(_ id:String,_ p:Pen,_ a:Pose) {
@@ -106,7 +112,10 @@ private final class PocketStage {
                           contact?.amount ?? 0,tr.padPressure,other?.x ?? grip.0,other?.y ?? grip.1,other?.amount ?? a.carry?.lift ?? 0,a.delight>0.6,
                           floor.axis,floor.angle,floor.tuck,floor.drift,floor.squash,
                           tr.cycle,tr.weight,a.speed,tr.groundCycle,tr.fast,tr.crossStep,a.gaze.x,a.gaze.y,tr.rest]
-        let parts = buffer(rig.invokeMethod("pose",withArguments:args))
+        // Draw holds the lock until GPU completion, so only the pose buffer
+        // can be overwritten here. The cached mesh buffers stay immutable.
+        let parts = buffer(rig.invokeMethod("pose",withArguments:args),reusing:poseBuffer)
+        poseBuffer = parts
         var carry = a.carry
         if carry != nil, let grip = rig.invokeMethod("grip",withArguments:[id]), grip.isArray {
             carry?.attach(grip.atIndex(0).toDouble(),grip.atIndex(1).toDouble())
@@ -154,7 +163,7 @@ private final class PocketStage {
             b.frame.getBytes($0.baseAddress!,bytesPerRow:4*n,from:MTLRegionMake2D(0,0,n,n),mipmapLevel:0)
         }
         let image = CGImage(width:n,height:n,bitsPerComponent:8,bitsPerPixel:32,bytesPerRow:4*n,
-            space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGBitmapInfo(rawValue:CGImageAlphaInfo.premultipliedLast.rawValue),
+            space:colorSpace,bitmapInfo:CGBitmapInfo(rawValue:CGImageAlphaInfo.premultipliedLast.rawValue),
             provider:CGDataProvider(data:pixels as CFData)!,decode:nil,shouldInterpolate:true,intent:.defaultIntent)!
         p.group(0,0,0,1,-1) {
             p.c.interpolationQuality = .low

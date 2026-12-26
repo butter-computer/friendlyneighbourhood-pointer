@@ -108,7 +108,7 @@ struct Travel {
     }
 }
 
-enum Gait: CaseIterable {
+enum Gait: String, CaseIterable {
     case gallop, bound, trot, amble, scurry, canter
     // Forefoot delay, lateral separation, contact fraction, reach, lift.
     private var timing:(front:Double, stagger:Double, stance:Double, reach:Double, height:Double) {

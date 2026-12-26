@@ -27,8 +27,7 @@
 body,
 h1,
 h2,
-p,
-blockquote {
+p {
   margin: 0;
 }
 body {
@@ -85,14 +84,10 @@ header {
   left: var(--edge);
   right: var(--edge);
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
   align-items: center;
   z-index: 5;
   pointer-events: none;
-}
-.logo {
-  width: clamp(38px, 4vw, 52px);
-  height: auto;
 }
 .git {
   pointer-events: auto;
@@ -493,17 +488,6 @@ dialog p {
   font-size: 16px;
   line-height: 1.4;
 }
-blockquote {
-  border-radius: 14px;
-  background: #3224410a;
-  margin: 18px 0 0;
-  padding: 16px;
-  overflow-wrap: anywhere;
-  user-select: all;
-  -webkit-user-select: all;
-  font-size: 14px;
-  line-height: 1.47;
-}
 .copy {
   margin-top: 22px;
   width: 100%;
@@ -535,12 +519,11 @@ blockquote {
 .links {
   display: flex;
   justify-content: center;
-  gap: 22px;
   margin-top: 18px;
   font-size: 14px;
   color: #635c65;
 }
-.links :is(button, a):hover {
+.manual:hover {
   color: var(--ink);
 }
 .manual {
@@ -552,20 +535,6 @@ blockquote {
 }
 .manual:hover svg {
   transform: translate(2px, -2px);
-}
-#prompt {
-  display: grid;
-  grid-template-rows: 1fr;
-  transition:
-    grid-template-rows 250ms var(--glide),
-    opacity 170ms;
-}
-#prompt[inert] {
-  grid-template-rows: 0fr;
-  opacity: 0;
-}
-#prompt > div {
-  overflow: hidden;
 }
 .drag {
   transition: opacity 160ms;
@@ -644,7 +613,6 @@ footer:has(.empty) {
     display: none;
   }
   .links {
-    gap: 10px;
     font-size: 13px;
   }
 }

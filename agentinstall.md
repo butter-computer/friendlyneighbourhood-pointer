@@ -1,12 +1,12 @@
-# Install Friendly Neighbourhood Pointer on a Mac
+# Install Pawsy on a Mac
 
-For a coding agent with terminal access to the user’s Mac. When the user asks for an install or update, build the app, run the checks and verify the installed copy yourself. Leave macOS approvals to the user. The app appears as **Pointer Pals** in Applications and System Settings.
+For a coding agent with terminal access to the user’s Mac. When the user asks for an install or update, build the app, run the checks and verify the installed copy yourself. Leave macOS approvals to the user. The app appears as **Pawsy** in Applications and System Settings.
 
 ## What to tell the user
 
-> I’ll build Pointer Pals on your Mac and install it in your Applications folder. It runs from the menu bar, follows your pointer and reacts to clicks, scrolling and drags. It works offline and doesn’t start at login. The build is signed locally and hasn’t been notarized by Apple.
+> I’ll build Pawsy on your Mac and install it in your Applications folder. It runs from the menu bar, follows your pointer and reacts to clicks, scrolling and drags. It works offline and doesn’t start at login. The build is signed locally and hasn’t been notarized by Apple.
 >
-> Accessibility is optional. It helps your pal recognize controls that keep the arrow cursor. Without it, your pal still reacts to clicks and familiar cursor shapes. You can try it first without granting access.
+> Accessibility is optional. It enables the typing animation in supported fields and helps your pal recognize controls that keep the arrow cursor. Without it, your pal still reacts to clicks and familiar cursor shapes. You can try it first without granting access.
 
 ## 1. Check the Mac
 
@@ -38,7 +38,7 @@ git rev-parse HEAD
 ./install.sh
 ```
 
-The installer builds, signs and tests the app, verifies a staged copy, then opens `~/Applications/Pointer Pals.app`. Updates restart the matching app and keep preferences. A previous bundle is saved under `.build/`. To build and test only, run `./install.sh --test`.
+The installer builds, signs and tests the app, verifies a staged copy, then opens `~/Applications/Pawsy.app`. Updates restart the matching app and keep preferences. The installer recognizes the former `~/Applications/Pointer Pals.app` by its identifier and executable. It backs up the previous bundle under `.build/`. Personal pets and settings stay in place. To build and test only, run `./install.sh --test`.
 
 If installation fails, report the failing step and any staging folder. Keep backups and leave unrelated apps alone. Let the user review any first-launch warning. Don’t change system security settings or remove quarantine flags.
 
@@ -47,10 +47,10 @@ If installation fails, report the failing step and any staging folder. Keep back
 ```sh
 (
   set -eu
-  app="$HOME/Applications/Pointer Pals.app"
+  app="$HOME/Applications/Pawsy.app"
   codesign --verify --strict "$app"
   plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist"
-  ps -ax -o comm= | grep -Fx "$app/Contents/MacOS/PointerPals"
+  ps -ax -o comm= | grep -Fx "$app/Contents/MacOS/Pawsy"
 )
 ```
 
@@ -58,4 +58,33 @@ Expect a zero exit status, a version and the exact executable path. If you have 
 
 Tell the user to click the **high-five cat** to pick a pal, change its size or choose **Normal**, **Dot** or **Disabled** for the pointer. To quit, right-click the cat icon. To uninstall, quit and move the app to the Trash.
 
-If the user wants more hover detection, they can add the installed app in **System Settings → Privacy & Security → Accessibility**. Pointer Pals checks control roles, enabled state and actions under the pointer. The user can revoke access in the same pane.
+For a custom pet, use **+ Add** and the [local pet format](Docs/CustomPals.md). Run `"$HOME/Applications/Pawsy.app/Contents/MacOS/Pawsy" --list-pals` to check the available pets.
+
+## 4. Optional Accessibility approval
+
+If the user wants typing or enhanced hover detection, request approval from the installed, signed app. A new local signature can require fresh approval after an update.
+
+```sh
+open -n "$HOME/Applications/Pawsy.app" --args --request-accessibility
+open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+```
+
+Ask the user to enable **Pawsy**. If the old name appears, reveal the installed app with `open -R "$HOME/Applications/Pawsy.app"` so they can add it. Leave the approval to them. Never reset the permission database. Verify after approval with a temporary control window.
+
+```sh
+(
+  set -eu
+  check=$(mktemp -d)
+  open -n -g "$HOME/Applications/Pawsy.app" --args --check-controls "$check/result"
+  for i in {1..50}; do
+    if [ -s "$check/result" ]; then break; fi
+    sleep 0.1
+  done
+  cat "$check/result"
+  grep -q 'AX trusted: true' "$check/result"
+  rm "$check/result"
+  rmdir "$check"
+)
+```
+
+Check the trust flag independently of the button tests. The test window belongs to Pawsy, so its controls can work even when access to other apps is unavailable. If the flag is false, report the remaining limitation. The basic pointer companion still works.

@@ -9,7 +9,7 @@ parser.add_argument("out", type=Path)
 args = parser.parse_args()
 root = Path.cwd()
 if not (root / "Sources/Kit.swift").exists():
-    parser.error("Run from the PointerPals repository")
+    parser.error("Run from the Pawsy repository")
 jobs = {}
 for line in args.briefs.read_text().splitlines():
     line = line.strip()

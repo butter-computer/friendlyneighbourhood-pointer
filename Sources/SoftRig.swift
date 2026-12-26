@@ -578,7 +578,11 @@ private struct Silhouette {
         // Each grid edge has one shared index. Trace each loop once, including
         // negative space between the tucked paws and the chest.
         // An edge ID fits in 15 bits even at the far corner of the grid.
-        var next = [Int16](repeating:-1,count:2*n*(bottom+2))
+        // Store links only inside the active bounds plus one sample of
+        // padding on each side. Coordinates still use the full field grid.
+        let stride = right-left+3
+        let origin = (top-1)*n+left-1
+        var next = [Int16](repeating:-1,count:2*stride*(bottom-top+3))
         var first = [Int](); first.reserveCapacity(240)
         func link(_ from:Int,_ to:Int) { next[from] = Int16(to); first.append(from) }
         for y in top-1...bottom {
@@ -589,7 +593,8 @@ private struct Silhouette {
                 b = field[k+1]<0
                 c = field[k+n+1]<0
                 if a==b && b==c && c==d { continue }
-                let north = 2*k, west = north+1, east = west+2, south = north+2*n
+                let north = 2*((y-top+1)*stride+x-left+1)
+                let west = north+1, east = west+2, south = north+2*stride
                 switch (a ? 1:0)+(b ? 2:0)+(c ? 4:0)+(d ? 8:0) {
                 case 1: link(north,west)
                 case 2: link(east,north)
@@ -610,7 +615,8 @@ private struct Silhouette {
             }
         }
         func point(_ edge:Int)->Point {
-            let k = edge/2, horizontal = edge%2==0
+            let local = edge/2, horizontal = edge%2==0
+            let k = origin+(local/stride)*n+local%stride
             let h = field[k]/(field[k]-field[k+(horizontal ? 1:n)])
             return Point(Double(k%n-half)+(horizontal ? h:0),Double(k/n-half)+(horizontal ? 0:h))*step
         }

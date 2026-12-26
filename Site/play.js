@@ -16,7 +16,7 @@ const root = document.documentElement
 const time = () => performance.now()
 const point = (e) => ({ x: e.clientX, y: e.clientY })
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
-const interactive = 'a,button:not(.toy),blockquote,dialog'
+const interactive = 'a,button:not(.toy),dialog'
 
 export function playground(arena, pal) {
   const $ = (s) => document.querySelector(s)

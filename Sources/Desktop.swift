@@ -81,12 +81,26 @@ final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopove
             redraw()
         }
     }
-    var pal: Pal { catalog[index] }
+    private(set) var pets = catalog
+    var pal: Pal { pets[index] }
+
+    // Load local designs at launch and on menu open. No polling or file I/O
+    // in the animation loop. Resolve the selection by ID after a reorder.
+    private func reloadPets() {
+        guard !testing else { return }
+        applyCustomPets(CustomPals.load())
+    }
+    private func applyCustomPets(_ local:[Pal]) {
+        let saved = defaults.string(forKey:"pal")
+        pets = local + catalog
+        index = pets.firstIndex { $0.id == saved } ?? pets.firstIndex { $0.id == "soot" }!
+    }
 
     func applicationDidFinishLaunching(_ n:Notification) {
         defaults.register(defaults:["size":50.0,"clickFeedback":true])
         clickFeedback = defaults.bool(forKey:"clickFeedback")
-        index = catalog.firstIndex { $0.id == defaults.string(forKey:"pal") } ?? catalog.firstIndex { $0.id == "soot" }!
+        if testing { index = catalog.firstIndex { $0.id == "soot" }! }
+        else { reloadPets() }
         size = min(100,max(28,defaults.double(forKey:"size")))
         pointerMode = PointerMode.load(from:defaults)
         panel.isOpaque = false; panel.hasShadow = false; panel.backgroundColor = .clear
@@ -96,7 +110,7 @@ final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopove
         panel.isReleasedWhenClosed = false; panel.contentView = overlay
         status = NSStatusBar.system.statusItem(withLength:NSStatusItem.squareLength)
         if let button = status.button {
-            button.toolTip = "Pointer Pals · Right-click to quit"
+            button.toolTip = "Pawsy · Right-click to quit"
             button.image = AppIcon.menuImage()
             button.target = self
             button.action = #selector(pawPressed)
@@ -105,7 +119,7 @@ final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopove
         if testing {
             guard let badge = status.button?.image else { fatalError("No menu bar image") }
             precondition(!badge.isTemplate && badge.size.width == 19 && badge.size.height == 19)
-            precondition(badge.accessibilityDescription == "Pointer Pals")
+            precondition(badge.accessibilityDescription == "Pawsy")
         }
         picker.delegate = self
         picker.behavior = .transient
@@ -244,7 +258,7 @@ final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopove
             closePicker()
             suspendPointer()
             let menu = NSMenu()
-            menu.addItem(withTitle:"Quit Pointer Pals",action:#selector(quit),keyEquivalent:"q").target = self
+            menu.addItem(withTitle:"Quit Pawsy",action:#selector(quit),keyEquivalent:"q").target = self
             menu.popUp(positioning:nil,at:NSPoint(x:0,y:button.bounds.maxY),in:button)
             menuOpen = false
             redraw()
@@ -257,6 +271,7 @@ final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopove
     private func openPicker() {
         guard let button = status.button, !picker.isShown else { return }
         suspendPointer()
+        reloadPets()
         let host = NSHostingController(rootView:PalPicker(desktop:self))
         host.sizingOptions = []
         host.preferredContentSize = PalPicker.size
@@ -279,7 +294,37 @@ final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopove
 }
 
 extension Desktop {
+    private func checkCustomPets() {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        precondition(CustomPals.copyPrompt(to:board))
+        precondition(board.string(forType:.string) == CustomPals.prompt)
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:temp) }
+        let url = Bundle.main.url(forResource:"pebble",withExtension:"json")!
+        let (pet,data) = try! CustomPals.read(url)
+        let original = pal.id
+        try! CustomPals.save(pet,data,in:temp)
+        let file = temp.appendingPathComponent("custom-pebble.json")
+        do {
+            try CustomPals.save(pet,Data(),in:temp)
+            fatalError("Duplicate pet overwrote the original")
+        } catch { precondition((try? Data(contentsOf:file)) == data) }
+        try! Data("{}".utf8).write(to:temp.appendingPathComponent("custom-invalid.json"))
+        applyCustomPets(CustomPals.load(from:temp))
+        precondition(pal.id == original && pets.count == catalog.count+1)
+        index = 0
+        applyCustomPets(CustomPals.load(from:temp))
+        precondition(pal.id == "custom-pebble" && pal.toy == .berry)
+        tick(testTarget:true,testPoint:CGPoint(x:175,y:150))
+        precondition(overlay.pal.id == pal.id)
+        try! FileManager.default.removeItem(at:file)
+        applyCustomPets(CustomPals.load(from:temp))
+        precondition(pets.count == catalog.count && pal.id == "soot")
+        print("Custom prompt, import, duplicate protection, selection, reload and removal passed")
+    }
     func checkApp() {
+        checkCustomPets()
         DispatchQueue.main.asyncAfter(deadline:.now()+0.25) { [self] in
             precondition(NSApp.activationPolicy() == .accessory && !picker.isShown)
             precondition(picker.behavior == .transient && status.menu == nil)

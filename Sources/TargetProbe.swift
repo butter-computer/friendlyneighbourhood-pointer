@@ -36,11 +36,12 @@ final class TargetProbe {
         "AXColorWell","AXDateField","AXScrollBar","AXHandle","AXRelevanceIndicator"
     ]
     private static func isControl(_ e:AXUIElement,_ name:String) -> Bool {
+        // Skip the cross-process enabled query for non-interactive containers.
+        if ["AXApplication","AXWindow","AXWebArea","AXScrollArea","AXMenuBar","AXMenu"].contains(name) { return false }
         var enabled:CFTypeRef?, actions:CFArray?
         if AXUIElementCopyAttributeValue(e,kAXEnabledAttribute as CFString,&enabled) == .success,
            (enabled as? Bool) == false { return false }
         if roles.contains(name) { return true }
-        if ["AXApplication","AXWindow","AXWebArea","AXScrollArea","AXMenuBar","AXMenu"].contains(name) { return false }
         guard AXUIElementCopyActionNames(e,&actions) == .success else { return false }
         return (actions as? [String])?.contains(kAXPressAction as String) == true
     }
@@ -91,11 +92,13 @@ final class TargetProbe {
         }
     }
 
+    private static let controlCursors = [NSCursor.pointingHand,.openHand,.closedHand,.iBeam,.iBeamCursorForVerticalLayout,.dragLink]
     static func cursorSignalsControl(_ c:NSCursor?) -> Bool {
         guard let c else { return false }
         // System cursors can be different objects with the same geometry.
-        return [NSCursor.pointingHand,.openHand,.closedHand,.iBeam,.iBeamCursorForVerticalLayout,.dragLink].contains {
-            $0.hotSpot == c.hotSpot && $0.image.size == c.image.size
+        let hotSpot = c.hotSpot
+        return controlCursors.contains {
+            $0.hotSpot == hotSpot && $0.image.size == c.image.size
         }
     }
 

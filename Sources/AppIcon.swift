@@ -38,7 +38,7 @@ enum AppIcon: CaseIterable {
             image.addRepresentation(rep)
         }
         image.isTemplate = false
-        image.accessibilityDescription = "Pointer Pals"
+        image.accessibilityDescription = "Pawsy"
         return image
     }
 

@@ -7,10 +7,11 @@ struct Pal {
     let stage: Int
     let color: String
     let power: String
+    private let customToy: RollingToy?
     private let render: (Pen, Pose) -> Void
-    init(id:String,name:String,family:String,stage:Int,color:String,power:String,draw:@escaping (Pen,Pose)->Void) {
+    init(id:String,name:String,family:String,stage:Int,color:String,power:String,toy:RollingToy? = nil,draw:@escaping (Pen,Pose)->Void) {
         self.id = id; self.name = name; self.family = family; self.stage = stage
-        self.color = color; self.power = power; self.render = draw
+        self.color = color; self.power = power; self.customToy = toy; self.render = draw
     }
     var actions:[Action] { power.isEmpty ? Action.allCases.filter { $0 != .special } : Action.allCases }
     func draw(_ p:Pen,_ pose:Pose) {
@@ -256,6 +257,7 @@ enum RollingToy:String, CaseIterable {
 
 extension Pal {
     var toy:RollingToy {
+        if let customToy { return customToy }
         switch id {
         case "dex-133": return .acorn
         case "bunny-2": return .radish

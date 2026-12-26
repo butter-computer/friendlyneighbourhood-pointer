@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-exe="${1:-.build/Pointer Pals.app/Contents/MacOS/PointerPals}"
+exe="${1:-.build/Pawsy.app/Contents/MacOS/Pawsy}"
 mkdir -p Previews
 work=$(mktemp -d .build/picker.XXXXXX)
 trap 'rm -rf "$work"' EXIT
