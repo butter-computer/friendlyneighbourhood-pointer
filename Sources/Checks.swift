@@ -208,7 +208,7 @@ func checkStrides() {
     checkDesktopMovement()
     checkGaitChanges()
     checkPointerResponse()
-    checkFirstStep()
+    checkDirectTracking()
     for gait in Gait.allCases {
         for run in [0.0,1.0] {
             for front in [false,true] {
@@ -480,30 +480,9 @@ private func checkGaitChanges() {
 private func checkPointerResponse() {
     let screen=CGRect(x:0,y:0,width:1600,height:960)
     let home=CGPoint(x:420,y:490)
-    for pal in catalog {
-        for scale in [0.28,0.5,1.0] {
-            let m=Motion()
-            var response=PointerResponse()
-            let initial=response.frame(m,0,home,home,screen,pal,scale,0,held:false,focus:false).1.center
-            for i in 1...96 {
-                let t=Double(i)/60
-                let side = i<48 ? -1.0:1.0
-                let pos=CGPoint(x:home.x+14*side*scale,y:home.y)
-                let down = i==20 || i==69
-                if down { m.down(0,pos,t) }
-                let (a,anchor)=response.frame(m,t,pos,pos,screen,pal,scale,0,held:down,focus:false)
-                precondition(a.action != .walk && a.action != .run)
-                precondition(hypot(initial.x-anchor.center.x,initial.y-anchor.center.y)<1.5*scale)
-                if down {
-                    precondition(a.gaze.x*side>0.6)
-                    if pal.id != "dex-092" { precondition(anchor.paw==side,"Wrong paw on \(pal.id)") }
-                }
-            }
-        }
-    }
     for fps in [30,60,120] {
         for pal in catalog {
-            for mode in 0...4 {
+            for mode in 0...3 {
                 let m=Motion()
                 var response=PointerResponse(), tracking=PointerTracking()
                 for i in 0...2*fps {
@@ -514,7 +493,7 @@ private func checkPointerResponse() {
                     if mode==2 && i==1 { m.down(0,pos,t) }
                     let shown=tracking.update(pos,t)
                     let (a,anchor)=response.frame(m,t,pos,shown,screen,pal,0.5,tracking.movement,held:mode==2,
-                                                 focus:false,menu:mode==3,reduce:mode==4)
+                                                 focus:false,menu:mode==3)
                     precondition(a.action != .dizzy && a.action != .gentle)
                     precondition(hypot(pos.x-anchor.center.x,pos.y-anchor.center.y)<26)
                     if mode==1 && i==fps/2 { precondition(a.action == .left) }
@@ -535,13 +514,9 @@ private func checkPointerResponse() {
                         let (a,anchor)=response.frame(m,t,pos,shown,screen,pal,size,tracking.movement,held:false,focus:false)
                         let x=sign*anchor.center.x
                         if i==fps { plant=x }
-                        if t>1 && t<=1.25 {
-                            precondition(abs(x-plant)<0.01 && a.dx*sign>0.9)
-                            if t>=1.2 { precondition(a.gaze.x*sign < -0.35) }
-                        }
-                        if t>1.25 {
-                            precondition(x<=previous+0.12*size,"Backstep on \(pal.id) at \(t), \(x-previous)")
-                            if a.dx*sign>0.01 { precondition(abs(x-plant)<0.01) }
+                        if t>1 {
+                            precondition(x<=previous+0.001,"Backstep on \(pal.id) at \(t)")
+                            if t>=1.2 { precondition(x<plant-4*size) }
                         }
                         if i==2*fps { precondition(a.dx*sign < -0.96 && x<plant-18) }
                         previous=x
@@ -550,52 +525,56 @@ private func checkPointerResponse() {
             }
         }
     }
-    print("Local gaze, nearer-paw clicks, planted reversals, continuous fast sweeps and drag checks passed")
+    print("Continuous reversals, fast sweeps and drag checks passed")
 }
 
-// Cross the neck's range, then stop the mouse before the pivot completes.
-// The body must turn in place and the paws must finish the trip on their own.
-private func checkFirstStep() {
+// Move through the old head-only range, stop, then tap. Check the visible
+// center each frame, including when the shoulders are still turning.
+private func checkDirectTracking() {
     let screen=CGRect(x:0,y:0,width:1600,height:960)
     var count=0
-    for pal in catalog where pal.id != "dex-092" {
+    for pal in catalog {
         for fps in [30,60,120] {
             for size in [0.28,0.5,1.0] {
                 for direction in 0..<8 {
                     let angle=Double(direction)*Double.pi/4
                     let x=sin(angle), y=cos(angle)
-                    let yaw=atan2(0.72*x,y)
                     let m=Motion()
                     var response=PointerResponse(), tracking=PointerTracking(), ground=GroundTrack()
-                    var origin=CGPoint.zero, prev=CGPoint.zero
-                    var walked=0.0, weight=0.0
+                    var previous:PointerAnchor?
+                    var foot:Double?
+                    var weight=0.0
                     for i in 0...fps {
                         let t=Double(i)/Double(fps)
-                        let d=min(18,max(0,t-0.1)*60)
+                        let d=min(24,t*60)
                         let pos=CGPoint(x:510+d*x*size,y:510-d*y*size)
                         let shown=tracking.update(pos,t)
-                        var (a,anchor)=response.frame(m,t,pos,shown,screen,pal,size,tracking.movement,held:false,focus:false)
+                        let button=direction%3
+                        if i==fps*3/4 { m.down(button,pos,t) }
+                        var (a,anchor)=response.frame(m,t,pos,shown,screen,pal,size,tracking.movement,
+                                                      held:button==0 && i>=fps*3/4,focus:false)
                         ground.apply(&a,anchor,scale:size,pal:pal)
-                        if i==0 { origin=anchor.center; prev=origin }
-                        let dx=(anchor.center.x-prev.x)/size, dy=(prev.y-anchor.center.y)/size
-                        let step=hypot(dx,dy)
-                        let aligned=a.dx*sin(yaw)+a.dy*cos(yaw)>0.999
-                        if d<=16 || !aligned { precondition(step<0.01) }
-                        precondition(step*Double(fps)<120,"First step jumped on \(pal.id) at \(t)")
-                        if step>0.1 && d==18 {
-                            precondition(a.action == .walk)
-                            walked+=step
-                            weight=max(weight,a.travel!.weight)
+                        precondition(a.gaze == .zero && anchor.tracked==shown)
+                        if let prior=previous {
+                            let dx=anchor.center.x-prior.center.x, dy=prior.center.y-anchor.center.y
+                            let step=hypot(shown.x-prior.tracked.x,shown.y-prior.tracked.y)
+                            precondition(dx*x+dy*y>=0.45*step-0.0001,"Delayed movement on \(pal.id)")
+                            precondition(hypot(dx,dy)<=1.55*step+0.0001,"Drift on \(pal.id)")
                         }
-                        if t>0.85 { precondition(step<0.01) }
-                        prev=anchor.center
+                        if i>=fps*3/4 {
+                            if foot==nil { foot=anchor.paw }
+                            precondition(anchor.paw==foot)
+                            let contact=anchor.contact(pos,scale:size,amount:1)
+                            precondition(hypot(contact.x,contact.y)<53)
+                        }
+                        if d<16 { weight=max(weight,a.travel!.weight) }
+                        previous=anchor
                     }
-                    let advance=((prev.x-origin.x)*x+(origin.y-prev.y)*y)/size
-                    precondition(advance>7 && walked>6 && weight>0.52)
+                    precondition(weight>0.08,"Missing small steps on \(pal.id) \(size) \(fps) \(direction) \(weight)")
                     count+=1
                 }
             }
         }
     }
-    print("Checked \(count) planted turns and first steps, including diagonal stops")
+    print("Checked \(count) direct paths, including tiny moves, diagonals, stops and planted clicks")
 }

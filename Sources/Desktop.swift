@@ -196,7 +196,7 @@ final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopove
         }
         let sample = response.frame(motion,t,pos,displayPoint,area,pal,scale,tracking.movement,
                                     held:held,focus:hover || reachPhase>0.05,item:dragItem.update(held:held),
-                                    menu:onBar || targets.overMenu,reduce:NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+                                    menu:onBar || targets.overMenu)
         var pose = sample.0
         let anchor = sample.1
         ground.apply(&pose,anchor,scale:scale,pal:pal)

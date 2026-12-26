@@ -56,10 +56,10 @@ The camera zooms in on the action. The previews use the app’s animation code, 
 
 [Watch the Black Cat gesture grid](https://raw.githubusercontent.com/butter-computer/friendlyneighbourhood-pointer/main/Docs/Media/reactions.mp4) · [Compare the reactions of all 14 pals](https://raw.githubusercontent.com/butter-computer/friendlyneighbourhood-pointer/main/Docs/Media/all-pals.mp4)
 
-- Move a few points to turn the pal’s head. Keep moving to walk, quicken the steps and eventually sprint.
+- Your pal follows even small pointer movements. Move faster to quicken the walk and eventually sprint.
 - Click for a tap with the closer paw, right-click for a side reach or middle-click for a raised paw. Gastly uses its tongue.
 - Drag a file or text to carry a tiny page. On other drags, the pal rolls a ball of yarn between both paws. The far paw and ball slip behind the body as the pal turns. Gastly guides the ball with its tongue.
-- Reverse direction to look back first, then turn and walk. Fast sweeps keep the pal with the pointer.
+- Change direction to turn while walking. Fast sweeps keep the pal with the pointer.
 - Shake the pointer gently for a hop and turn. A wider, faster shake sends the pal spinning onto its side before it gets up.
 - Adjust the Mac’s output volume to see a tiny level meter and a listening reaction. Muting shows a cross. Availability depends on the audio device. The pal waits during slower app launches. With existing Accessibility access, it can also notice when the foreground app reports it is busy or stops responding.
 - Leave the pointer still to sit, stretch, curl up and sleep. Move it again to wake up.

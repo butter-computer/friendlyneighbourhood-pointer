@@ -9,7 +9,6 @@ final class Motion {
     // reaching the spine, while rapid strokes keep the original response.
     private var stroke = SIMD2<Double>.zero
     private var velocity = 0.0, angle = 0.48, target = 0.48
-    var heading:Double { angle }
     private var path = [(Double,CGPoint)](), nextShake = 0.0
     private var circles = CircleLove()
     private var loveAt = -100.0
@@ -80,7 +79,7 @@ final class Motion {
         pressedAt = now
         trigger(button == 0 ? .left : button == 1 ? .right : button == 2 ? .both : .special,now)
     }
-    func frame(_ now:Double,_ point:CGPoint, held:Bool, restAngle:Double = 0.52, focus:Bool = false, item:DragKind? = nil,scale:Double = 1,looking:Bool = false,turn:Double? = nil) -> Pose {
+    func frame(_ now:Double,_ point:CGPoint, held:Bool, restAngle:Double = 0.52, focus:Bool = false, item:DragKind? = nil,scale:Double = 1) -> Pose {
         let dt = max(0.001,min(0.1,now-last))
         last = now
         if action == .scroll {
@@ -89,8 +88,7 @@ final class Motion {
         }
         let prev = position ?? point
         if position == nil { lastInput = now; start = now }
-        if looking && prev != point { lastInput = now }
-        let x = looking ? 0:point.x-prev.x, y = looking ? 0:prev.y-point.y
+        let x = point.x-prev.x, y = prev.y-point.y
         position = point
         let dist = hypot(x,y)
         if circles.update(point,now,held:held || press != nil) {
@@ -99,9 +97,15 @@ final class Motion {
         }
         velocity += (min(2400,dist/dt)-velocity)*(1-exp(-dt*20))
         let quick = min(1,max(0,(velocity-110)/320))
+        // Don't make a reversal first pay off the previous direction's
+        // momentum. The same noise threshold still applies in either direction.
+        let following = !held && [.idle,.walk,.run].contains(action)
+        if following && x*stroke.x+y*stroke.y < -0.6*dist*hypot(stroke.x,stroke.y) {
+            stroke = .zero
+        }
         stroke = stroke*exp(-dt*(8.33+28*quick))+SIMD2(x,y)
         let travelDistance = hypot(stroke.x,stroke.y)
-        if dist > 0.001 && (dist>0.5 || travelDistance>1.5) {
+        if dist > 0.001 && (dist>0.5 || travelDistance>1.5*max(0.7,scale)) {
             if action == .sleep || action == .lieDown { trigger(.wake,now) }
             if action == .stretch || action == .loading || action == .volume { lockUntil = now }
             lastMove = now
@@ -113,9 +117,13 @@ final class Motion {
                 // once the pointer stops. Spend only the distance travelled
                 // this frame, increasing the turn allowance on longer strokes.
                 let bearing = atan2(0.72*stroke.x,stroke.y)
-                let arc = atan2(sin(bearing-target),cos(bearing-target))
+                var arc = atan2(sin(bearing-target),cos(bearing-target))
+                if following && abs(arc)>2.94 && sin(target)*arc>0 {
+                    arc -= 2*Double.pi*(arc>0 ? 1:-1)
+                }
                 let momentum = min(1,max(0,(travelDistance-3)/10))
-                let limit = dist*(0.018+0.105*momentum+0.18*quick)
+                let steer = following ? 0.15*min(1,max(0,(travelDistance-4)/3)):0
+                let limit = dist*(0.018+0.105*momentum+steer+0.18*quick)
                 target += min(limit,max(-limit,arc))
             }
             if !held && press == nil && ![.scroll,.left,.right,.both,.release].contains(action) && now >= nextShake {
@@ -178,14 +186,6 @@ final class Motion {
             let back = atan2(sin(restAngle-angle),cos(restAngle-angle))
             target = angle + back*(1-exp(-dt*8))
         }
-        // Use the same heading for the visible pivot and the next click.
-        // Clear the incoming stroke so it cannot steer us back after the turn.
-        if let turn, [.walk,.run,.idle].contains(action) {
-            angle = turn
-            target = turn
-            steering = 0
-            stroke = .zero
-        }
         let heading = target
         // Follow the short arc through ±pi. A low-pass on angular speed lets
         // the head lead, followed by the spine and then the tail.
@@ -198,7 +198,7 @@ final class Motion {
         angle += step*delta>=0 && abs(step)>abs(delta) ? delta:step
         if abs(delta)<0.0001 { steering = 0 }
         let t = now-start
-        let moving = !looking && now-lastMove < 0.065 && ![.sleep,.sit,.lieDown,.stretch,.scroll,.dizzy,.special,.gentle].contains(action)
+        let moving = now-lastMove < 0.065 && ![.sleep,.sit,.lieDown,.stretch,.scroll,.dizzy,.special,.gentle].contains(action)
         travel.advance(dt:dt,speed:velocity,turn:steering/12,moving:moving,active:action,progress:t/action.duration)
         let f = t/action.duration
         var pose = Pose(action:action,time:now,t:t,u:action == .scroll ? wheel.phase : action.loops ? f-floor(f) : min(1,f),
@@ -281,6 +281,9 @@ struct PointerTracking {
         movement += (u*u*(3-2*u)-movement)*(1-exp(-dt*16))
         let speed = hypot(point.x-raw.x,point.y-raw.y)/dt
         let dx = filtered.x-point.x, dy = filtered.y-point.y
+        // At a reversal the filter can already be ahead of the pointer in
+        // the new direction. Never finish a step in the old direction.
+        if dx*v.x+dy*v.y>0 { return filtered }
         let distance = hypot(dx,dy)
         let lag = min(exp(-dt*36)*max(0,1-speed/180),1.25/max(0.001,distance))
         filtered = distance<0.04 ? point : CGPoint(x:point.x+dx*lag,y:point.y+dy*lag)
