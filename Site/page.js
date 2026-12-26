@@ -49,7 +49,6 @@ const thumb = (id) => {
   const i = list.indexOf(find(id))
   return `<span aria-hidden="true" class="thumb" style="background-position:${((i % 7) / 6) * 100}% ${i >= 7 ? 100 : 0}%"></span>`
 }
-const github = `<a class="git" href="${repo}" target="_blank" rel="noopener">${icon('github')} GitHub ${icon('arrow')}</a>`
 const copies = `<button class="copy" data-copy>${icon('copy')}Copy install prompt</button>`
 const close = `<button aria-label="Close" class="close">${icon('close')}</button>`
 const gestures = [
@@ -64,7 +63,7 @@ document.body.innerHTML = `
 <div class="world" aria-hidden="true"></div>
 <header>
   <div class="brand"><img src="assets/cat.svg" width="43" height="38" alt="">${name}</div>
-  <nav><button data-open="features">How it works</button>${github}</nav>
+  <a class="git" href="${repo}" target="_blank" rel="noopener" aria-label="GitHub">${icon('github')}</a>
 </header>
 <main>
   <section class="intro">
@@ -109,17 +108,6 @@ ${
 }
 </footer>
 <dialog id="catalog" aria-labelledby="catalogTitle">${close}<h2 id="catalogTitle">Pick a pal</h2><div class="choices">${order.map((id) => `<button data-pal="${id}">${thumb(id)}${find(id).name}</button>`).join('')}</div></dialog>
-<dialog id="features" aria-labelledby="aboutTitle">${close}
-  <h2 id="aboutTitle">At your fingertips</h2>
-  <p>Try a pal here. Install Pointer Pals to take it across your Mac, from Finder to the menu bar.</p>
-  <dl>
-    <dt>Move and click</dt><dd>Walk, sprint and turn. Tap with the nearer paw, reach sideways on a right-click or raise a paw on a middle-click. Gastly uses its tongue.</dd>
-    <dt>Play and carry</dt><dd>Drag a toy here, roll with the scroll wheel or draw a circle and pause for hearts. On Mac, drag a file or text to carry a tiny page.</dd>
-    <dt>Watch for little reactions</dt><dd>On Mac, try a gentle shake, change the volume or wait for an app to open. Leave your pal alone to watch it stretch, curl up and sleep.</dd>
-    <dt>Make it yours</dt><dd>Choose a pal, change its size, switch between an arrow, a dot or just the pal, and turn click sparks on or off.</dd>
-  </dl>
-  <button class="primary" data-open="install">Install for Mac ${icon('right')}</button>
-</dialog>
 <dialog id="install" aria-labelledby="installTitle">${close}
   <h2 id="installTitle">Install Pointer Pals</h2>
   <p>Copy this prompt into a coding agent running on your Mac. It will build the app from GitHub and open it in your menu bar.</p>

@@ -101,7 +101,6 @@ button:active {
 h1,
 h2,
 p,
-dl,
 blockquote {
   margin: 0;
 }
@@ -140,27 +139,24 @@ header {
 .brand img {
   width: 40px;
 }
-nav {
-  gap: 32px;
-  font-size: 15px;
-}
-nav button:hover,
+.git:hover,
 .manual:hover,
 .actions button:hover {
   color: var(--accent);
 }
 .git {
-  background: #22202a0a;
-  padding: 12px 19px;
-  border-radius: 30px;
-  gap: 8px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
 }
-.git .icon:last-child,
+.git .icon {
+  width: 27px;
+  height: 27px;
+}
 .manual .icon {
   width: 15px;
   height: 15px;
 }
-.git:hover,
 .tools button:hover,
 .dock button:hover,
 .close:hover,
@@ -526,18 +522,10 @@ h2 {
   letter-spacing: -0.022em;
   padding-right: 24px;
 }
-dialog p,
-dd {
+dialog p {
   color: #585363;
   line-height: 1.52;
   margin: 16px 0;
-}
-dt {
-  font-weight: 750;
-}
-dd {
-  margin: 3px 0 14px;
-  font-size: 15px;
 }
 blockquote {
   border-radius: 14px;
@@ -618,9 +606,6 @@ select {
 }
 .mallow .brand {
   font-weight: 700;
-}
-.mallow .git {
-  background: #fffcf39c;
 }
 .mallow main {
   display: flex;
@@ -747,7 +732,6 @@ select {
   font-weight: 540;
   letter-spacing: -0.05em;
 }
-.nuzzle .git,
 .nuzzle .concepts [aria-current],
 .nuzzle .concepts a:hover {
   background: #efebff14;
@@ -928,10 +912,6 @@ select {
   header {
     padding: 20px 0;
   }
-  header nav {
-    gap: 18px;
-    font-size: 14px;
-  }
   .brand {
     font-size: 26px;
     gap: 7px;
@@ -939,12 +919,6 @@ select {
   .brand img {
     width: 31px;
     height: 30px;
-  }
-  .git {
-    padding: 9px 13px;
-  }
-  .git .icon:last-child {
-    display: none;
   }
   main,
   .nuzzle main {
@@ -1084,14 +1058,6 @@ select {
   }
   .brand img {
     width: 26px;
-  }
-  header nav {
-    gap: 11px;
-    font-size: 12px;
-  }
-  .git {
-    gap: 5px;
-    padding: 8px 10px;
   }
   .intro p {
     font-size: 15px;
