@@ -208,6 +208,7 @@ func checkStrides() {
     checkDesktopMovement()
     checkGaitChanges()
     checkPointerResponse()
+    checkFirstStep()
     for gait in Gait.allCases {
         for run in [0.0,1.0] {
             for front in [false,true] {
@@ -550,4 +551,51 @@ private func checkPointerResponse() {
         }
     }
     print("Local gaze, nearer-paw clicks, planted reversals, continuous fast sweeps and drag checks passed")
+}
+
+// Cross the neck's range, then stop the mouse before the pivot completes.
+// The body must turn in place and the paws must finish the trip on their own.
+private func checkFirstStep() {
+    let screen=CGRect(x:0,y:0,width:1600,height:960)
+    var count=0
+    for pal in catalog where pal.id != "dex-092" {
+        for fps in [30,60,120] {
+            for size in [0.28,0.5,1.0] {
+                for direction in 0..<8 {
+                    let angle=Double(direction)*Double.pi/4
+                    let x=sin(angle), y=cos(angle)
+                    let yaw=atan2(0.72*x,y)
+                    let m=Motion()
+                    var response=PointerResponse(), tracking=PointerTracking(), ground=GroundTrack()
+                    var origin=CGPoint.zero, prev=CGPoint.zero
+                    var walked=0.0, weight=0.0
+                    for i in 0...fps {
+                        let t=Double(i)/Double(fps)
+                        let d=min(18,max(0,t-0.1)*60)
+                        let pos=CGPoint(x:510+d*x*size,y:510-d*y*size)
+                        let shown=tracking.update(pos,t)
+                        var (a,anchor)=response.frame(m,t,pos,shown,screen,pal,size,tracking.movement,held:false,focus:false)
+                        ground.apply(&a,anchor,scale:size,pal:pal)
+                        if i==0 { origin=anchor.center; prev=origin }
+                        let dx=(anchor.center.x-prev.x)/size, dy=(prev.y-anchor.center.y)/size
+                        let step=hypot(dx,dy)
+                        let aligned=a.dx*sin(yaw)+a.dy*cos(yaw)>0.999
+                        if d<=16 || !aligned { precondition(step<0.01) }
+                        precondition(step*Double(fps)<120,"First step jumped on \(pal.id) at \(t)")
+                        if step>0.1 && d==18 {
+                            precondition(a.action == .walk)
+                            walked+=step
+                            weight=max(weight,a.travel!.weight)
+                        }
+                        if t>0.85 { precondition(step<0.01) }
+                        prev=anchor.center
+                    }
+                    let advance=((prev.x-origin.x)*x+(origin.y-prev.y)*y)/size
+                    precondition(advance>7 && walked>6 && weight>0.52)
+                    count+=1
+                }
+            }
+        }
+    }
+    print("Checked \(count) planted turns and first steps, including diagonal stops")
 }
