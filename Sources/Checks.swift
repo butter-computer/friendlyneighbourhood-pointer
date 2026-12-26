@@ -96,6 +96,17 @@ func checkMotion() {
             precondition(abs(shown.x-lastX)<0.9 && tracking.movement<0.001)
             lastX = shown.x
         }
+        // A single four-point correction used to trigger a full turn
+        // and displace the pal's center by over twenty points.
+        for sign in [-1.0,1.0] {
+            let nudge = Motion()
+            let first = nudge.frame(0,origin,held:false)
+            for i in 1...Int(fps/2) {
+                let a = nudge.frame(Double(i)/fps,CGPoint(x:4*sign,y:0),held:false)
+                precondition(hypot(first.dx-a.dx,first.dy-a.dy)<0.17)
+                precondition(a.travel!.weight<0.32 && a.action != .run)
+            }
+        }
         // Intentional slow travel still turns the cat. A fast stroke has no lag.
         var prior = 0.48
         for frame in 1...Int(fps) {

@@ -71,7 +71,7 @@ export function build(id) {
 }
 
 export function pose(id, action, phase, t, time, heading, live, vx, vy,
-                     side, x, y, reach, press, gripX, gripY, lift, happy, axis, turn, tuck, drift, squash) {
+                     side, x, y, reach, press, gripX, gripY, lift, happy, axis, turn, tuck, drift, squash, cycle, weight, speed) {
     const pet = pets[id], {a, meshes, blocks} = pet;
     const clip = ({lieDown:'lie',hold:'drag',release:'idle',loading:'load'})[action] || action;
     const dt = time-pet.last;
@@ -88,7 +88,10 @@ export function pose(id, action, phase, t, time, heading, live, vx, vy,
             pet.mix = 0;
         }
         const step = a.live ? dt : 1/60;
-        const push = [vx,vy].map((v,i)=>pet.push[i]+(v-pet.push[i])*(1-Math.exp(-step*22)));
+        // Ease strain in with actual travel. Trackpad corrections should
+        // barely tug at the ears, while a sprint still bends the body.
+        const strength = 0.08+0.68*Math.min(1,speed*2.4);
+        const push = [vx,vy].map((v,i)=>pet.push[i]+(strength*v-pet.push[i])*(1-Math.exp(-step*22)));
         move = {dt:step,push,kick:push.map((v,i)=>Math.max(-60,Math.min(60,(v-pet.push[i])*0.12/step)))};
         pet.push = push;
         pet.mix = Math.min(1,pet.mix+step/0.13);
@@ -96,10 +99,31 @@ export function pose(id, action, phase, t, time, heading, live, vx, vy,
         pet.t = t;
         if (clip==='scroll' || pet.prev?.clip==='scroll') pet.mix=1;
         cur.u = clip!=='scroll' && CLIPS[clip][1] ? (t/CLIPS[clip][0])%1 : phase;
+        // Drive steps from the shared distance-sensitive stride clock.
+        // The idle clock keeps running across little starts and stops.
+        if (!a.live) pet.idle = 0.4;
+        pet.idle += step;
+        if (clip==='idle') {
+            cur.u = (pet.idle/CLIPS.idle[0])%1;
+            cur.t = pet.idle;
+        } else if (clip==='walk' || clip==='run') {
+            cur.u = cycle;
+        }
         pet.cur = cur;
     }
     a.turn.position.set(0,0,0);
-    a.pose(cur,heading,live ? pet.prev:null,live ? pet.mix:1,time,move);
+    let from = live ? pet.prev:null, blend = live ? pet.mix:1;
+    // Blend both directions with the same physical step weight. Switching
+    // back to idle after a nudge must never replay a full-strength step.
+    const stroll = name => name==='idle' || name==='walk';
+    if (live && stroll(clip) && (!from || stroll(from.clip) || blend===1)) {
+        const idle = {clip:'idle',t:pet.idle,u:(pet.idle/CLIPS.idle[0])%1};
+        const walk = {clip:'walk',t,u:cycle};
+        cur = weight<0.5 ? idle:walk;
+        from = weight<0.5 ? walk:idle;
+        blend = weight<0.5 ? 1-weight:weight;
+    }
+    a.pose(cur,heading,from,blend,time,move);
     if (clip==='scroll' || clip==='dizzy') plant(pet,cur);
     if (happy) for (const e of a.r.eyes) {
         e.open.visible=e.shut.visible=false;

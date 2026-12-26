@@ -96,7 +96,14 @@ final class Motion {
             if travelDistance>2.6 {
                 // The camera sees only 30% of the depth axis. Compensate part
                 // of that foreshortening without a sudden flip at a diagonal.
-                target = atan2(0.72*stroke.x,stroke.y)
+                // A tiny correction must not authorize an entire about-face
+                // once the pointer stops. Spend only the distance travelled
+                // this frame, increasing the turn allowance on longer strokes.
+                let bearing = atan2(0.72*stroke.x,stroke.y)
+                let arc = atan2(sin(bearing-target),cos(bearing-target))
+                let momentum = min(1,max(0,(travelDistance-3)/10))
+                let limit = dist*(0.018+0.105*momentum+0.18*quick)
+                target += min(limit,max(-limit,arc))
             }
             if !held && press == nil && ![.scroll,.left,.right,.both,.release].contains(action) && now >= nextShake {
                 path.removeAll { now-$0.0 > 0.56 }
