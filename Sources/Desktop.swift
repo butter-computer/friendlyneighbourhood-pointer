@@ -7,16 +7,50 @@ final class Overlay: NSView {
     var tilt = 0.0
     var residual = CGPoint.zero
     var dot:CGPoint?
+    var clickFeedback = false
     override func draw(_ rect:NSRect) {
         guard let c = NSGraphicsContext.current?.cgContext else { return }
         c.clear(bounds)
-        Self.paint(Pen(c),bounds.offsetBy(dx:residual.x,dy:residual.y),pal,pose,tilt,dot:dot)
+        Self.paint(Pen(c),bounds.offsetBy(dx:residual.x,dy:residual.y),pal,pose,tilt,dot:dot,clickFeedback:clickFeedback,reduceMotion:NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
     }
-    static func paint(_ p:Pen,_ bounds:CGRect,_ pal:Pal,_ pose:Pose,_ tilt:Double = 0,dot:CGPoint? = nil) {
+    static func paint(_ p:Pen,_ bounds:CGRect,_ pal:Pal,_ pose:Pose,_ tilt:Double = 0,dot:CGPoint? = nil,
+                      clickFeedback:Bool = false,reduceMotion:Bool = false) {
         let k = bounds.width/160
-        p.group(bounds.midX,bounds.midY,tilt,k,k) { pal.draw(p,pose) }
+        p.group(bounds.midX,bounds.midY,tilt,k,k) {
+            pal.draw(p,pose)
+            if clickFeedback { drawSpark(p,pose,k,reduceMotion) }
+        }
         // Draw in view points, outside the pal’s scale, turn and banking.
         if let dot { p.dot(dot.x,dot.y,2.25,"252433","FFFFFFE6",0.9) }
+    }
+    // Use the same contact coordinates as the paw or tongue. The glint
+    // appears on the plant beat, leaving the central pointer dot clear.
+    static func drawSpark(_ p:Pen,_ pose:Pose,_ scale:Double,_ reduceMotion:Bool) {
+        guard [.left,.right,.both].contains(pose.action),
+              let reach = pose.reach, reach.amount >= 0.98 else { return }
+        let progress = (pose.t - pose.action.duration*0.21)/0.19
+        guard progress > 0, progress < 1 else { return }
+        let fade = min(1,progress*6)*min(1,(1-progress)*1.65)
+        let bloom = reduceMotion ? 0.46 : 1-pow(1-progress,3)
+        let size = min(1.28,max(0.87,0.65/max(0.01,scale)))
+        let direction = atan2(reach.y,reach.x)
+        p.group(reach.x,reach.y,direction,size,size) {
+            p.alpha(fade) {
+                let distance = 8.5+6*bloom
+                let radius = reduceMotion ? 3.6:4.3*(1-0.45*progress)
+                p.group(distance,0,-direction+0.12) {
+                    p.star(0,0,radius+1.0,"B96A17")
+                    p.star(0,0,radius,"FFD459")
+                }
+                for side in [-1.0,1.0] {
+                    p.group(0,0,side*0.88) {
+                        let ray: [Pt] = [(distance-4,0),(distance-0.5,0)]
+                        p.line(ray,"C2741C",2.65)
+                        p.line(ray,"FFDA65",1.68)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -27,7 +61,7 @@ final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopove
         guard testing else { return .standard }
         let isolated = UserDefaults(suiteName:"local.nihal.pointerpals.check")!
         isolated.removePersistentDomain(forName:"local.nihal.pointerpals.check")
-        for key in ["pal","size","replace","pointerMode"] {
+        for key in ["pal","size","replace","pointerMode","clickFeedback"] {
             isolated.set(UserDefaults.standard.object(forKey:key),forKey:key)
         }
         return isolated
@@ -49,6 +83,13 @@ final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopove
     private var now:Double { ProcessInfo.processInfo.systemUptime }
     @Published var index = 0 { didSet { defaults.set(pal.id,forKey:"pal"); motion = Motion(); redraw() } }
     @Published var size = 50.0 { didSet { defaults.set(size,forKey:"size"); redraw() } }
+    @Published var clickFeedback = true {
+        didSet {
+            defaults.set(clickFeedback,forKey:"clickFeedback")
+            overlay.clickFeedback = clickFeedback
+            redraw()
+        }
+    }
     @Published var pointerMode = PointerMode.normal {
         didSet {
             defaults.set(pointerMode.rawValue,forKey:"pointerMode")
@@ -59,7 +100,8 @@ final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopove
     var pal: Pal { catalog[index] }
 
     func applicationDidFinishLaunching(_ n:Notification) {
-        defaults.register(defaults:["size":50.0])
+        defaults.register(defaults:["size":50.0,"clickFeedback":true])
+        clickFeedback = defaults.bool(forKey:"clickFeedback")
         index = catalog.firstIndex { $0.id == defaults.string(forKey:"pal") } ?? 0
         size = min(100,max(28,defaults.double(forKey:"size")))
         pointerMode = PointerMode.load(from:defaults)
@@ -350,6 +392,13 @@ extension Desktop {
                 print("WindowServer reported hidden: \(pointer.systemVisible == false)")
             }
         }
+        let original = clickFeedback
+        for enabled in [false,true] {
+            clickFeedback = enabled
+            precondition(defaults.bool(forKey:"clickFeedback") == enabled && overlay.clickFeedback == enabled)
+        }
+        clickFeedback = original
+        print("Click feedback preference and overlay switch passed")
         checkDot()
         reachPhase = 0
         pointerMode = .normal

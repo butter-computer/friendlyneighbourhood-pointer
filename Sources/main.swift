@@ -16,6 +16,7 @@ case "--test":
     checkStrides()
     checkSilhouetteEdges()
     checkContactArt()
+    checkClickFeedback()
     checkAnchors()
     checkDirectionalContacts()
     precondition(catalog.filter(\.pokemon).map(\.dex) == ["#025","#133","#197","#092"])

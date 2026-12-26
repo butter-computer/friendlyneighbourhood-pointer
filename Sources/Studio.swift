@@ -112,7 +112,12 @@ struct PalPicker: View {
                     .accessibilityValue("\(Int(desktop.size)) points")
                 Text("\(Int(desktop.size)) pt")
                     .monospacedDigit().foregroundStyle(.secondary)
-                    .frame(width:41,alignment:.leading)
+                    .lineLimit(1).frame(width:49,alignment:.leading)
+                Spacer()
+                Toggle("Click feedback",isOn:$desktop.clickFeedback)
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .help("Show a tiny spark where your pal taps.")
                 Spacer()
                 Text("Pointer")
                 Picker("Pointer",selection:$desktop.pointerMode) {

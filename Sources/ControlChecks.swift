@@ -154,3 +154,43 @@ func checkDirectionalContacts() {
     }
     print("Verified \(count) contacts through a full rotation")
 }
+
+// Compare the enabled and disabled overlay at the same pose. Any changed
+// pixels must stay near the actual contact and leave the pointer intact.
+func checkClickFeedback() {
+    let screen = CGRect(x:0,y:0,width:1400,height:900)
+    var count = 0
+    for pal in catalog {
+        for span in [45,80,160] {
+            let scale = Double(span)/160
+            let point = span == 80 ? CGPoint(x:6,y:897):CGPoint(x:700,y:450)
+            let center = Double(span)/2
+            for action in [Action.left,.right,.both,.idle,.drag,.hold,.release,.scroll] {
+                let click = [.left,.right,.both].contains(action)
+                for phase in (click ? [0.12,0.36,0.9]:[0.36]) {
+                    var pose = Pose.sample(action,phase,angle:span == 45 ? .pi:0.46)
+                    let anchor = PointerAnchor(point,screen,scale,pal:pal,pose:pose)
+                    pose.reach = anchor.contact(point,scale:scale,amount:1)
+                    let dot = CGPoint(x:center+point.x-anchor.center.x,y:center+anchor.center.y-point.y)
+                    func frame(_ enabled:Bool)->Data {
+                        let image = bitmap(span,span) { p in
+                            Overlay.paint(p,CGRect(x:0,y:0,width:span,height:span),pal,pose,anchor.tilt,
+                                          dot:dot,clickFeedback:enabled,reduceMotion:span == 80)
+                        }
+                        return image.dataProvider!.data! as Data
+                    }
+                    let off = frame(false), on = frame(true)
+                    precondition((off != on) == (click && phase == 0.36),"Spark timing for \(pal.id) \(action)")
+                    if off != on {
+                        for i in 0..<(span*span) where off[4*i+3] != on[4*i+3] {
+                            let d = hypot(Double(i%span)+0.5-dot.x,Double(i/span)+0.5-dot.y)
+                            precondition(d>=2 && d<20,"Spark missed target for \(pal.id)")
+                        }
+                    }
+                    count += 1
+                }
+            }
+        }
+    }
+    print("Click feedback on/off, timing and contact passed in \(count) comparisons")
+}

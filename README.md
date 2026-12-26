@@ -64,7 +64,7 @@ The camera zooms in on the action. The previews use the app’s animation code, 
 
 ## Make it yours
 
-Click the **high-five cat** in the menu bar. Choose a pal, set its size from 28 to 100 points and choose a pointer style. Changes save automatically.
+Click the **high-five cat** in the menu bar. Choose a pal, set its size from 28 to 100 points and choose a pointer style. Turn **Click feedback** on or off to show a tiny gold spark where the paw or tongue lands. Changes save automatically.
 
 | Pointer | What you see |
 | --- | --- |
