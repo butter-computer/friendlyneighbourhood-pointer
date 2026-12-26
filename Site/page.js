@@ -15,15 +15,12 @@ document.body.innerHTML = `
   <a class="git" href="${repo}" target="_blank" rel="noopener" aria-label="GitHub">${icon('github')}</a>
 </header>
 <main>
-  <div class="arena" role="group" aria-label="Pet the cat or drag its photo. Press Space to tap, R to roll or H for hearts.">
+  <div class="arena" role="group" aria-label="Pet or drag the cat. Press Space to tap, R to roll or H for hearts.">
     <div class="stage">
       <h1>Pawsy</h1>
       <button type="button" class="toy photo" data-photo="soot" aria-label="Pet Black Cat">
-        <span class="mount">
-          <span class="print"><span class="caption">Black Cat</span></span>
-          <span class="crop"><img src="assets/pals/soot-perch.webp?v=cat1" alt="" draggable="false"></span>
-          <span class="favorite">${icon('love')}</span>
-        </span>
+        <span class="crop"><img src="assets/pals/soot-perch.webp?v=cat1" alt="" draggable="false"></span>
+        <span class="favorite" aria-hidden="true">${icon('love')}</span>
       </button>
     </div>
     <div class="install">
@@ -67,8 +64,8 @@ document.body.innerHTML = `
 
 const play = playground($('.arena'), cat)
 const picture = $('.photo')
-picture.onpointerenter = (e) => picture.classList.toggle('preview', e.pointerType !== 'touch')
-picture.onpointerleave = () => picture.classList.remove('preview')
+picture.onpointerenter = (e) => picture.classList.toggle('hovered', e.pointerType !== 'touch')
+picture.onpointerleave = () => picture.classList.remove('hovered')
 picture.onclick = (e) => {
   if (e.detail === 0) play.show('love')
 }

@@ -59,7 +59,7 @@ Serve the checked-in site from the repository root. It runs without a package in
 python3 -m http.server 4173 --bind 127.0.0.1 --directory Site
 ```
 
-Open [Pawsy](http://127.0.0.1:4173/). Black Cat types on the wordmark. Tap the cat for hearts, drag its portrait to carry a file, or press Escape to cancel. Drag the yarn and folder, scroll to roll, or draw a circle and pause for hearts. Use the arrow keys to move, Space to tap, R to roll and H for hearts.
+Open [Pawsy](http://127.0.0.1:4173/). Black Cat types on the wordmark. Hover over the cat for a heartbeat, tap for hearts, or drag the cat to carry a file. Press Escape to cancel. Drag the yarn and folder, scroll to roll, or draw a circle and pause for hearts. Use the arrow keys to move, Space to tap, R to roll and H for hearts.
 
 The typing loop uses 64 frames in an 8 × 8 grid. Run `Scripts/web-pals.sh --perches-only` to regenerate it. The typing demo switches from a preset rhythm to the intervals between key presses. The site stores no typed characters. The page uses a self-hosted Latin subset of [Allo](https://github.com/joshpuckett/allo) with maximum rounding, optical size 20 and variable weight.
 

@@ -223,20 +223,11 @@ button:active,
   touch-action: none;
   animation: arrive 390ms var(--delay) var(--glide) backwards;
   --delay: 70ms;
-  --wash: #ddd9fc;
-  --tilt: -7deg;
-}
-.mount {
-  position: absolute;
-  inset: 0;
-  transition: transform 330ms var(--glide);
 }
 .crop {
   position: absolute;
   inset: 0;
   overflow: hidden;
-  transform-origin: center bottom;
-  transition: transform 300ms var(--glide);
 }
 /* Two stepped axes sample an 8 × 8 sheet on one clock. */
 .crop img {
@@ -251,6 +242,7 @@ button:active,
     rows var(--loop) steps(8, end) infinite;
 }
 .favorite {
+  pointer-events: none;
   position: absolute;
   top: -0.105em;
   left: 51%;
@@ -269,7 +261,7 @@ button:active,
   height: 100%;
   fill: currentColor;
 }
-.photo .favorite svg,
+.photo.hovered:not(.held) .favorite svg,
 .love .icon {
   animation: heartbeat 2.3s ease-in-out infinite;
 }
@@ -289,66 +281,9 @@ button:active,
     scale: 1.1;
   }
 }
-.photo .favorite {
+.photo.hovered:not(.held) .favorite {
   opacity: 1;
   transform: translate(-50%, 0) rotate(-10deg);
-}
-.print {
-  position: absolute;
-  inset: -6% -6% -28%;
-  background: #fff;
-  border-radius: 4%;
-  box-shadow:
-    0 1px 2px #45284315,
-    0 10px 22px -6px #38223224;
-  transform: scale(0.82) translateY(12%);
-  opacity: 0;
-  transition:
-    transform 270ms var(--glide),
-    opacity 150ms;
-}
-.print:before {
-  content: '';
-  position: absolute;
-  inset: 6% 6% 22%;
-  background: var(--wash);
-  border-radius: 2%;
-}
-.caption {
-  font-size: clamp(12px, 0.094em, 19px);
-  font-weight: 660;
-  letter-spacing: -0.034em;
-  position: absolute;
-  bottom: 4.5%;
-  left: 0;
-  right: 0;
-  line-height: 1;
-}
-.photo:is(.preview, :focus-visible):not(.held) {
-  z-index: 3;
-}
-.photo.preview:not(.held)::after {
-  content: '';
-  position: absolute;
-  inset: -35% 0 0;
-}
-.photo:is(.preview, :focus-visible):not(.held) .mount {
-  animation-play-state: paused;
-  transform: translateY(-26%) rotate(var(--tilt));
-}
-.photo:is(.preview, :focus-visible):not(.held) .print {
-  opacity: 1;
-  transform: none;
-}
-.photo:is(.preview, :focus-visible) .crop {
-  transform: scale(0.91) translateY(-4%);
-}
-.photo:is(.preview, :focus-visible) .favorite {
-  transform: translate(214%, 0.065em) rotate(9deg) scale(0.88);
-}
-.photo:is(.preview, :focus-visible):active .crop,
-.photo:active .crop {
-  transform: scale(0.84);
 }
 @keyframes columns {
   to {
