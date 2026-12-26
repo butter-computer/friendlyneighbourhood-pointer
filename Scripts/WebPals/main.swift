@@ -52,9 +52,12 @@ for pal in catalog {
     func grip(_ row: Int, _ phase: Double, _ yarn: Bool) -> Pose {
         var a = Pose.sample(.drag,phase,angle:Double(row) * .pi/12)
         let side = contact(a).side
-        if yarn {
-            a.carry = Carry(kind:.yarn,lift:1,sway:0,beat:0,side:side,rotation:phase * 2 * .pi)
-        }
+        // The first half of each drag row carries a file with the free paw.
+        // The second half uses the two-paw yarn grip from the desktop app.
+        let beat = sin(phase * 2 * .pi)
+        a.carry = Carry(kind: yarn ? .yarn : .file, lift: 1,
+                        sway: yarn ? 0 : 0.07 * beat, beat: yarn ? 0 : 1.3 * beat,
+                        side: side, rotation: phase * 2 * .pi)
         let goal = anchor(a)
         a.reach = Reach(x:goal.x,y:goal.y,amount:1,facing:side)
         return a

@@ -59,7 +59,7 @@ Serve the checked-in site from the repository root. It runs without a package in
 python3 -m http.server 4173 --bind 127.0.0.1 --directory Site
 ```
 
-Open [Pawsy](http://127.0.0.1:4173/). The whole page is interactive. Try dragging the toys, moving in a circle and pausing, or scrolling. Keyboard controls include arrows for movement, Space to tap, R to roll and H for hearts.
+Open [Pawsy](http://127.0.0.1:4173/). The whole page is interactive. Drag a portrait anywhere on the page to carry a file and switch pals on release. The vacated slot gets a different portrait. Press Escape to cancel or focus a print and press Enter to select it. Drag the yarn and folder to move them, scroll to roll or draw a circle and pause for hearts. Keyboard controls include arrows for movement, Space to tap, R to roll and H for hearts.
 
 After changing the rigs, run `Scripts/web-pals.sh` from the root on a Mac with the app build tools and `cwebp` installed (`brew install webp`). It renders lossless WebP sheets and records contact coordinates from the Mac pointer anchors. The web player mirrors 19 views for walking and running and 13 for paw gestures. The installed app renders continuous turns and responds to system events.
 

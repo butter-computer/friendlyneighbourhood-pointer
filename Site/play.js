@@ -20,7 +20,7 @@ const point = (e) => ({ x: e.clientX, y: e.clientY })
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
 const interactive = 'a,button:not(.toy),input,select,label,blockquote,dialog'
 
-export function playground(arena) {
+export function playground(arena, switchPhoto) {
   const $ = (s) => document.querySelector(s)
   const layer = $('.overlay'),
     canvas = $('.pal'),
@@ -69,21 +69,25 @@ export function playground(arena) {
     pageH = arena.clientHeight
     narrow = w <= 700
     center = narrow
-      ? { x: w * 0.5, y: pageH * 0.714 - scrollY }
-      : { x: w * (w < 1000 ? 0.863 : 0.838), y: pageH * 0.46 - scrollY }
+      ? { x: w * 0.5, y: pageH * 0.774 - scrollY }
+      : { x: w * (w < 1000 ? 0.863 : 0.838), y: pageH * 0.48 - scrollY }
     if (!active) target = previous = center
     schedule()
   }
 
-  // Ignore stale decodes when the picker changes quickly. Keep only the
+  // Ignore stale decodes when the pal changes quickly. Keep only the
   // selected pal's sheets, and just its resting poses in reduced motion.
-  function load(key) {
+  function prepare(id, key) {
+    const image = new Image()
+    image.decoding = 'async'
+    image.src = './assets/pals/' + id + '-' + key + '.webp' + (key === 'grip' ? '?v=file' : '')
+    return image
+  }
+  function load(key, prepared) {
     if (key in files) return
     const group = files
-    const image = new Image()
+    const image = prepared || prepare(pal.id, key)
     group[key] = null
-    image.decoding = 'async'
-    image.src = './assets/pals/' + pal.id + '-' + key + '.webp'
     image
       .decode()
       .then(() => {
@@ -100,16 +104,40 @@ export function playground(arena) {
   function loadMotion() {
     if (!pause.checked) for (const key of ['walk', 'grip', 'run']) load(key)
   }
-  function select(member) {
+  // Use the visible portrait until the new pal's full sheet is decoded,
+  // so a fast drop never leaves the old pal holding its file.
+  const portraits = new Image()
+  portraits.src = './assets/pals/picker.webp'
+  let pendingPhoto
+  function select(member, index) {
     if (pal === member) return
     anchored = false
     pal = member
+    if (portraits.naturalWidth) {
+      const cell = portraits.naturalWidth / 7
+      const span = (canvas.width * 103) / 164,
+        edge = (canvas.width - span) / 2
+      ctx.resetTransform()
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
+      ctx.drawImage(
+        portraits,
+        (index % 7) * cell,
+        Math.floor(index / 7) * cell,
+        cell,
+        cell,
+        edge,
+        edge,
+        span,
+        span,
+      )
+    }
     files = {}
     action = null
     trail = []
     lastInput = time()
     if (!active) load('idle')
-    load('rest')
+    load('rest', pendingPhoto?.id === member.id ? pendingPhoto.image : null)
+    pendingPhoto = null
     loadMotion()
   }
   function draw(key, row, frame, extent, flip) {
@@ -157,6 +185,7 @@ export function playground(arena) {
     const dist = Math.hypot(dx, dy)
     const drag = down?.drag || action?.kind === 'drag'
     const yarn = drag && (!down?.toy || down.toy.dataset.toy === 'yarn')
+    if (drag && down?.toy) down.toy.classList.toggle('carrying', !pause.checked && !!files.grip)
     const held = down && !drag && t - down.t > 350
     const still = t - lastInput
     const compact = pal.id === 'puddle' || pal.id === 'biscuit'
@@ -309,11 +338,11 @@ export function playground(arena) {
     schedule()
   }
   function place(el, x, y, r) {
-    // Keep the install button and the picker reachable even on small screens.
+    // Keep the install button and footer reachable even on small screens.
     const cta = $('.install .primary').getBoundingClientRect()
-    const dock = $('.dock').getBoundingClientRect()
-    if (x > dock.left - r && x < dock.right + r && y > dock.top + scrollY - r)
-      y = dock.top + scrollY - r - 8
+    const footer = $('footer button').getBoundingClientRect()
+    if (x > footer.left - r && x < footer.right + r && y > footer.top + scrollY - r)
+      y = footer.top + scrollY - r - 8
     if (
       x > cta.left - r &&
       x < cta.right + r &&
@@ -326,7 +355,6 @@ export function playground(arena) {
     }
     el.style.left = (clamp(x, r, w - r) / w) * 100 + '%'
     el.style.top = (clamp(y, r, pageH - r) / pageH) * 100 + '%'
-    el.classList.add('moved')
   }
   function move(e) {
     if (!e.isPrimary || (down && down.id !== e.pointerId)) return
@@ -336,9 +364,11 @@ export function playground(arena) {
       action = null
       if (down.toy) {
         const toy = down.toy
-        toy.classList.add('held', 'moved')
-        toy.classList.toggle('carrying', toy.dataset.toy === 'yarn' && !pause.checked && !!files.grip)
-        toy.style.transform = `translate3d(${e.pageX - down.originX}px,${e.pageY - down.originY}px,0)`
+        toy.classList.add('held')
+        // While decoding the sheet or with motion paused, move the print
+        // itself. Otherwise the pal's native grip replaces it in render().
+        if (pause.checked || !files.grip)
+          toy.style.transform = `translate3d(${e.pageX - down.originX}px,${e.pageY - down.originY}px,0)`
       }
     } else if (!down) {
       if (action && ['gentle', 'dizzy', 'love'].includes(action.kind) && distance(pt, target) > 6)
@@ -369,20 +399,19 @@ export function playground(arena) {
     if (!down || e.pointerId !== down.id) return
     const { toy, drag, r } = down
     down = null
+    const dropped =
+      e.type === 'pointerup' && e.clientX >= 0 && e.clientY >= 0 && e.clientX < w && e.clientY < h
     if (toy && drag) {
-      place(toy, e.pageX, e.pageY, r)
-      toy.classList.remove('held', 'carrying')
+      if (toy.dataset.photo) {
+        // Exchange the picture in its original slot. A cancelled drag keeps
+        // the same print and the same pal.
+        if (dropped) switchPhoto(toy)
+      } else if (dropped) place(toy, e.pageX, e.pageY, r)
       toy.style.transform = ''
+      toy.classList.remove('held', 'carrying')
     }
-    if (
-      e.pointerType === 'touch' ||
-      e.type === 'pointercancel' ||
-      e.clientX < 0 ||
-      e.clientY < 0 ||
-      e.clientX >= w ||
-      e.clientY >= h
-    )
-      leave()
+    pendingPhoto = null
+    if (!dropped || e.pointerType === 'touch') leave()
     else schedule()
   }
   function press(e) {
@@ -395,6 +424,12 @@ export function playground(arena) {
     if (!control && e.button === 0) {
       down = { id: e.pointerId, ...pt, t: time(), toy, r: toy?.offsetWidth / 2 }
       if (toy) {
+        if (toy.dataset.photo) {
+          const id = toy.dataset.photo
+          const image = prepare(id, 'rest')
+          pendingPhoto = { id, image }
+          image.decode().catch(() => {})
+        }
         down.originX = toy.offsetLeft
         down.originY = toy.offsetTop
       }
@@ -414,7 +449,7 @@ export function playground(arena) {
   function reset() {
     for (const toy of arena.querySelectorAll('.toy')) {
       toy.removeAttribute('style')
-      toy.classList.remove('held', 'moved', 'carrying')
+      toy.classList.remove('held', 'carrying')
     }
     down = action = null
     trail = []
@@ -448,7 +483,13 @@ export function playground(arena) {
   )
   document.addEventListener('keydown', (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.target.closest(interactive)) return
+    if (e.key === 'Escape' && down) {
+      const id = down.id
+      release({ pointerId: id, type: 'pointercancel' })
+      return
+    }
     const item = e.target.closest('.toy')
+    if (item?.dataset.photo && !['h', 'r'].includes(e.key)) return
     const v = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key]
     if (v) {
       e.preventDefault()
@@ -494,7 +535,7 @@ export function playground(arena) {
     'scroll',
     () => {
       if (!active && narrow) {
-        center.y = pageH * 0.714 - scrollY
+        center.y = pageH * 0.774 - scrollY
         schedule()
       }
     },
@@ -505,6 +546,7 @@ export function playground(arena) {
       down.toy.classList.remove('held', 'carrying')
       down.toy.style.transform = ''
     }
+    pendingPhoto = null
     down = null
     leave()
   })
