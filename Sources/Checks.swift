@@ -207,6 +207,7 @@ func validate(_ list:[Pal],samples:Int,eachDirection:Bool = false, directions:In
 func checkStrides() {
     checkDesktopMovement()
     checkGaitChanges()
+    checkPointerResponse()
     for gait in Gait.allCases {
         for run in [0.0,1.0] {
             for front in [false,true] {
@@ -387,7 +388,7 @@ private func checkDesktopMovement() {
                 let r = a.contact(point,scale:scale,amount:1)
                 precondition(abs(a.x-r.x)<1e-6 && abs(a.y-r.y)<1e-6)
                 var yarn = Carry(kind:.yarn,lift:1,sway:0,beat:0,side:1)
-                yarn.holdBall(at:r)
+                yarn.holdBall(at:r,dx:0,dz:1)
                 precondition(abs(hypot(yarn.grip.0-r.x,yarn.grip.1-r.y)-16.5)<1e-6)
             }
         }
@@ -473,4 +474,55 @@ private func checkGaitChanges() {
         }
     }
     print("Gait stability passed on \(count) circle, burst, uneven walk, sprint and acceleration traces")
+}
+
+private func checkPointerResponse() {
+    let screen=CGRect(x:0,y:0,width:1600,height:960)
+    let home=CGPoint(x:420,y:490)
+    for pal in catalog {
+        for scale in [0.28,0.5,1.0] {
+            let m=Motion()
+            var response=PointerResponse()
+            let initial=response.frame(m,0,home,home,screen,pal,scale,0,held:false,focus:false).1.center
+            for i in 1...96 {
+                let t=Double(i)/60
+                let side = i<48 ? -1.0:1.0
+                let pos=CGPoint(x:home.x+14*side*scale,y:home.y)
+                let down = i==20 || i==69
+                if down { m.down(0,pos,t) }
+                let (a,anchor)=response.frame(m,t,pos,pos,screen,pal,scale,0,held:down,focus:false)
+                precondition(a.action != .walk && a.action != .run && !response.detached)
+                precondition(hypot(initial.x-anchor.center.x,initial.y-anchor.center.y)<1.5*scale)
+                if down {
+                    precondition(a.gaze.x*side>0.6)
+                    if pal.id != "dex-092" { precondition(anchor.paw==side,"Wrong paw on \(pal.id)") }
+                }
+            }
+        }
+    }
+    for fps in [30,60,120] {
+        for mode in 0...4 {
+            let m=Motion()
+            let pal=catalog[5]
+            var response=PointerResponse(), paused=false, fell=false
+            for i in 0...3*fps {
+                let t=Double(i)/Double(fps)
+                let x=min(730,max(0,t-0.2)*4800)
+                let pos=CGPoint(x:home.x+x,y:home.y)
+                if mode==1 && i==fps/2 {m.down(0,pos,t)}
+                if mode==2 && i==1 {m.down(0,pos,t)}
+                let (a,anchor)=response.frame(m,t,pos,pos,screen,pal,1,0,held:mode==2,focus:false,
+                                             menu:mode==3,reduce:mode==4)
+                if response.detached {
+                    precondition(mode==0 || mode==1)
+                    if a.action == .idle && pos.x-anchor.center.x>190 {paused=true}
+                    if a.action == .dizzy {fell=true}
+                }
+                if mode==1 && i==fps/2 {precondition(!response.detached && a.action == .left)}
+                if i==3*fps { precondition(!response.detached && abs(pos.x-anchor.center.x)<32) }
+            }
+            if mode==0 { precondition(paused && fell) }
+        }
+    }
+    print("Local gaze, nearer-paw clicks, flick recovery, click interruption and drag exclusion passed")
 }

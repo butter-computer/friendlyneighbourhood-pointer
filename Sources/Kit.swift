@@ -19,8 +19,10 @@ struct Pal {
         if pose.action == .special {
             clean = Pose(action:.idle,time:pose.time,t:pose.t,u:pose.u,dx:pose.dx,dy:pose.dy,speed:pose.speed,bones:pose.bones,travel:pose.travel)
         }
-        if let reach=clean.reach, clean.carry?.kind == .yarn {
-            clean.carry?.holdBall(at:reach)
+        if clean.effects, let reach=clean.reach, clean.carry?.kind == .yarn, id != "dex-092" {
+            clean.carry?.holdBall(at:reach,dx:clean.dx,dz:clean.dy)
+            // The body itself masks the yarn on the back half of a turn.
+            clean.carry?.ball(p)
         }
         clean.effects = false
         render(p,clean)
@@ -76,6 +78,7 @@ struct Pose {
     var reach:Reach?
     var plantedSide:Double?
     var carry:Carry?
+    var gaze = SIMD2<Double>.zero
     var push = SIMD2<Double>.zero
     var love:Double?
     var outputLevel:Double?
@@ -164,19 +167,21 @@ extension Pal {
 enum DragKind { case file, text, yarn }
 struct Carry {
     let kind:DragKind
-    let lift,sway,beat,side:Double
+    let lift,sway,beat:Double
+    var side:Double
     var rotation = 0.0
     private(set) var planted:Pt? = nil
     private(set) var mount:Pt? = nil
     private(set) var offset:Double? = nil
     var grip:Pt { mount ?? (-side*10,17.5+beat+6*(1-lift)) }
 
-    // One pad stays on the true pointer, the other cups the opposite
-    // side of the ball. Both anchors travel continuously through a turn.
-    mutating func holdBall(at target:Reach) {
+    private(set) var heading = SIMD2<Double>(0,1)
+    // Project a grip across the ball's local left-right axis. In profile
+    // the paws overlap in x, with the far one a little higher in the view.
+    mutating func holdBall(at target:Reach,dx:Double,dz:Double) {
         planted = (target.x,target.y)
-        let delta = -16.5/max(1,hypot(target.x,9))
-        mount = (target.x+delta*target.x,target.y+delta*9)
+        heading = SIMD2(dx,dz)
+        mount = (target.x-16.5*side*dz,target.y+4.95*side*dx)
     }
     // Carry on the free forelimb. The grip travels with the shoulder
     // through profile and moves to the outside as the back turns into view.
@@ -188,27 +193,60 @@ struct Carry {
     }
     mutating func attach(_ x:Double,_ y:Double) { mount = (x,y) }
 
+    private var center:Pt {
+        let pad = planted ?? (grip.0+16.5*side,grip.1)
+        return (pad.0+lift*(6.4*heading.x-8.25*side*heading.y),
+                pad.1+lift*(2.475*side*heading.x-4.0))
+    }
+    fileprivate func ball(_ p:Pen,tongue:Reach? = nil) {
+        guard lift>0.008 else { return }
+        let center:Pt = tongue.map { ($0.x-4*side*lift,$0.y+7*lift) } ?? self.center
+        let scale = (tongue == nil ? 1.0:0.87)*lift
+        p.group(center.0,center.1,rotation,scale,scale) {
+            p.dot(0,0,9.5,"F26A7C","A93656",1.15)
+            p.curve((-9,0),(-3,0),(3,-5),(3,-8),"FFBEC0",1.7)
+            p.curve((-8,4),(-3,3),(5,-2),(6,-6),"BF3D60",1.4)
+            p.curve((-5,7),(-2,3),(5,3),(9,0),"FFB2AE",1.6)
+            p.curve((-6,-6),(-5,-4),(-4,-3),(-3,-3),"BD3F5C",1.5)
+            p.curve((1,5),(2,6),(3,7),(4,7),"B53758",1.4)
+        }
+    }
     func draw(_ p:Pen,coat:String,edge:String? = nil,tongue:Reach? = nil) {
         guard lift>0.008 else { return }
         let at = tongue.map { ($0.x,$0.y) } ?? grip
         let scale = (tongue == nil ? 1.0:0.87)*lift
         if kind == .yarn {
-            let near = planted ?? (at.0+16*side,at.1)
-            let center:Pt = tongue != nil ? (at.0-4*side*lift,at.1+7*lift) :
-                (near.0+(at.0-near.0)*0.5*lift,near.1+(at.1-near.1)*0.5*lift)
-            p.group(center.0,center.1,rotation,scale,scale) {
-                p.dot(0,0,9.5,"F26A7C","A93656",1.15)
-                p.curve((-9,0),(-3,0),(3,-5),(3,-8),"FFBEC0",1.7)
-                p.curve((-8,4),(-3,3),(5,-2),(6,-6),"BF3D60",1.4)
-                p.curve((-5,7),(-2,3),(5,3),(9,0),"FFB2AE",1.6)
-                p.curve((-6,-6),(-5,-4),(-4,-3),(-3,-3),"BD3F5C",1.5)
-                p.curve((1,5),(2,6),(3,7),(4,7),"B53758",1.4)
-            }
             if tongue != nil {
+                ball(p,tongue:tongue)
                 p.oval(at.0,at.1,3.9*scale,3.5*scale,"F56989")
-            } else {
-                p.oval(near.0,near.1,4.5*lift,3.9*lift,coat,edge ?? "",1.0)
-                p.oval(at.0,at.1,4.5*lift,3.9*lift,coat,edge ?? "",1.0)
+                return
+            }
+            guard let planted else { return }
+            // As the shoulders turn away, the leading edge of the torso
+            // sweeps across the ball. The part outside the silhouette is
+            // still visible from the pass behind the pet.
+            let rear = max(0,-heading.y)
+            guard rear < 0.56 else { return }
+            p.group {
+                if rear>0 {
+                    let dir = heading.x>0 ? 1.0:-1.0
+                    let x = center.0+dir*(43*rear-32)*lift
+                    p.c.addRect(CGRect(x:-90,y:-90,width:180,height:180))
+                    p.c.addEllipse(in:CGRect(x:x-21*lift,y:center.1-22*lift,width:42*lift,height:44*lift))
+                    p.c.clip(using:.evenOdd)
+                }
+                // Reveal the actual pad underneath. Its visible edge slides
+                // around the sphere until the far wrist is completely hidden.
+                for (sign,pad) in [(side,planted),(-side,at)] {
+                    let far = min(1,max(0,sign*heading.x/0.72))
+                    if far>=1 { continue }
+                    let x = pad.0+sign*heading.y*far*12*lift
+                    let y = pad.1+far*6*lift
+                    p.c.addRect(CGRect(x:-90,y:-90,width:180,height:180))
+                    p.c.addEllipse(in:CGRect(x:x-4.9*lift,y:y-4.3*lift,width:9.8*lift,height:8.6*lift))
+                    p.c.clip(using:.evenOdd)
+                }
+                ball(p)
             }
             return
         }

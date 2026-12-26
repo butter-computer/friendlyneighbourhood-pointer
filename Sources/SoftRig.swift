@@ -308,9 +308,9 @@ struct SoftRig {
         scene.support(headCenter,head*0.95)
         if a.bones { scene.links.append((collar,headCenter)) }
         scene.skin(collar,headCenter,chest*0.86,head*0.68,fur)
-        let look = 0.32*g.listen+0.18*g.sway+0.045*active*sin(phase)+0.09*(1-active)*sin(a.time*1.45)+doze*0.74
+        let look = a.gaze.x+0.32*g.listen+0.18*g.sway+0.045*active*sin(phase)+0.09*(1-active)*sin(a.time*1.45)+doze*0.74
             + 0.20*travel.turnLag+0.055*(travel.taps.y-travel.taps.x)
-        let pitch = 0.06-0.20*scene.tuck+g.look+0.045*breath+bound*0.097*sin(phase-1.2)-fast*0.04+0.12*hop+0.08*g.nod-doze*0.19
+        let pitch = a.gaze.y+0.06-0.20*scene.tuck+g.look+0.045*breath+bound*0.097*sin(phase-1.2)-fast*0.04+0.12*hop+0.08*g.nod-doze*0.19
         let tilt = 0.10*g.listen-0.25*g.sway+0.14*g.fall+0.041*sin(2.4*a.time)-0.3*doze-travel.lean*0.14+0.045*press*sin(yaw)
         let headPart = SoftPart(a:a,scene:scene,center:headCenter,size:V(head/18,head*headY/17,head/18),yaw:look,pitch:pitch,roll:tilt)
         scene.crown(headCenter,head*0.86,head*headY*0.92,fur)

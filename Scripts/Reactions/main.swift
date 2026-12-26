@@ -27,13 +27,13 @@ func draw(_ pal:Pal,_ name:String,_ action:Action,_ phase:Double,_ yaw:Double,_ 
     var a = Pose.sample(action,phase,angle:yaw)
     a = Pose(action:action,time:time,t:a.t,u:a.u,dx:a.dx,dy:a.dy,speed:a.speed)
     let pt=CGPoint(x:512,y:512)
+    if action == .drag {
+        a.carry=Carry(kind:.yarn,lift:1,sway:0.34*sin(a.phase),beat:sin(a.phase),side:1,rotation:a.phase)
+    }
     let anchor=PointerAnchor(pt,CGRect(x:0,y:0,width:1024,height:1024),1,pal:pal,pose:a)
     if [.left,.right,.both,.drag].contains(action) {
         let reach = action == .drag ? 1:min(1,phase*6,(1-phase)*5)
         a.reach=anchor.contact(pt,scale:1,amount:reach*reach*(3-2*reach))
-        if action == .drag {
-            a.carry=Carry(kind:.yarn,lift:1,sway:0.34*sin(a.phase),beat:sin(a.phase),side:1,rotation:a.phase)
-        }
     }
     let zoom=all ? 1.81:2.48
     let middle=Double(x+width/2)

@@ -5,8 +5,8 @@ import AppKit
 struct PointerAnchor {
     let center,tracked:CGPoint
     let x,y,tilt,restAngle:Double
-    private let paw:Double
-    init(_ point:CGPoint,_ screen:CGRect,_ scale:Double,pal:Pal,movement:Double = 0,pose:Pose? = nil) {
+    var paw:Double
+    init(_ point:CGPoint,_ screen:CGRect,_ scale:Double,pal:Pal,movement:Double = 0,pose:Pose? = nil,balanced:Bool = false) {
         func ease(_ v:Double)->Double { let u = max(0,min(1,v)); return u*u*(3-2*u) }
         tracked = point
         let left = (point.x-screen.minX)/scale
@@ -45,8 +45,19 @@ struct PointerAnchor {
         }
         let lateral = (home.0-depth*sin(0.52))/cos(0.52)
         let rotation = depth*(dx-sin(restAngle))+side*lateral*(dz-cos(restAngle))
-        if pocket {
-            x = side*home.0+rotation-side*1.4*stride
+        let balance = balanced && pal.id != "dex-092" ? side*(6.5-lateral)*dz:0
+        if let ball = pose?.carry, ball.kind == .yarn, pal.id != "dex-092" {
+            // Keep the contact pad on the cursor. Rotate the shoulder line
+            // around that pad as the ball rolls behind the chest.
+            let width = pocket ? 0.0:1.8
+            let natural = side*home.0+rotation+balance-side*stride*(pocket ? 1.4:3.2)
+            let contact = (depth+width)*dx+ball.side*8.25*dz
+            let rear = ease(-dz)
+            x = natural+(contact-natural)*ball.lift
+            y = home.1-(pocket ? 1.5:2.4)*stride+(pocket ? 0:3)*(1-abs(side))
+                - ball.lift*(2.475*ball.side*dx+rear*(pocket ? 8:12))
+        } else if pocket {
+            x = side*home.0+rotation+balance-side*1.4*stride
             if pal.id == "dex-092" {
                 // Leave space for a short tongue under the orb when viewed
                 // from the front or back, even while carrying a document.
@@ -55,7 +66,7 @@ struct PointerAnchor {
                 y = home.1-1.5*stride
             }
         } else {
-            x = side*(home.0-3.2*stride) + rotation
+            x = side*(home.0-3.2*stride) + rotation+balance
             y = home.1+3*(1-abs(side))-2.4*stride
         }
         let offset = cos(tilt)*x - sin(tilt)*y
@@ -181,5 +192,129 @@ struct MenuFit {
         scale += (target-scale)*(1-exp(-dt*(target<1 ? 21:14)))
         if abs(target-scale)<0.001 { scale = target }
         return scale
+    }
+}
+
+// Desktop gesture state. Use the real pointer for clicks and drag thresholds,
+// even while a pal is standing still or recovering from a long flick.
+struct PointerResponse {
+    private var last = 0.0
+    private var pivot:CGPoint?
+    private var previous:CGPoint?
+    private var stage:CGRect = .zero
+    private var movingUntil = 0.0
+    private var offset = SIMD2<Double>.zero
+    private var gaze = SIMD2<Double>.zero
+    private var chosen:Double?
+    private var heldSide:Double?
+    private var lastPress = -1
+    private var recent:[(Double,CGPoint)] = []
+    private var watch:CGPoint?
+    private var watchStart = 0.0, bearing = 0.0, cooldown = 0.0
+    private(set) var detached = false
+
+    mutating func frame(_ motion:Motion,_ t:Double,_ point:CGPoint,_ shown:CGPoint,_ screen:CGRect,
+                        _ pal:Pal,_ scale:Double,_ movement:Double,held:Bool,focus:Bool,
+                        item:DragKind? = nil,menu:Bool = false,reduce:Bool = false) -> (Pose,PointerAnchor) {
+        let dt = max(0.001,min(0.05,t-last))
+        if stage != screen || t-last>0.2 {
+            self = PointerResponse()
+            stage = screen
+        }
+        defer { last=t; previous=point }
+        let lastPoint = previous ?? point
+        let step = hypot(point.x-lastPoint.x,point.y-lastPoint.y)
+        let action = motion.action
+        let clicking = [Action.left,.right,.both,.hold].contains(action)
+        if [.left,.right,.both].contains(action) && lastPress != motion.serial {
+            lastPress=motion.serial
+            heldSide=nil
+        }
+        let free = [.walk,.run,.idle].contains(action)
+        let movable = !held && free && !menu && !reduce && item == nil
+        if !movable { recent.removeAll(keepingCapacity:true) }
+        if held || clicking || action == .scroll || item != nil || reduce || menu {
+            watch = nil
+        }
+        if movable && watch == nil && t>cooldown {
+            recent.removeAll { t-$0.0>0.16 }
+            if let start = recent.first, let previous {
+                let dx = point.x-start.1.x, dy = start.1.y-point.y
+                // A fast crossing, not ordinary running or a tight circle.
+                if hypot(dx,dy)>355 && step>dt*1300 {
+                    watch=previous
+                    watchStart=t
+                    bearing=atan2(0.72*dx,dy)
+                    cooldown=t+4
+                    recent.removeAll(keepingCapacity:true)
+                }
+            }
+            recent.append((t,point))
+        }
+        let radius = 16*scale
+        let home = pivot ?? lastPoint
+        var local = SIMD2<Double>(point.x-home.x,point.y-home.y)
+        let resting = (free || clicking) && t>=movingUntil && watch == nil
+        let looking = resting && hypot(local.x,local.y)<=radius && item == nil
+        if looking {
+            pivot=home
+            offset = -local
+        } else {
+            if step>0.05 || !free { movingUntil=t+0.115 }
+            pivot=point
+            local = .zero
+            offset *= exp(-dt*(held ? 44:26))
+        }
+        let rest = PointerAnchor(shown,screen,scale,pal:pal).restAngle
+        var a = motion.frame(t,point,held:held,restAngle:rest,focus:focus,item:item,scale:scale,looking:looking)
+        detached = false
+        if let stop = watch {
+            let elapsed = t-watchStart
+            let away = elapsed-0.43
+            if away<Action.dizzy.duration {
+                detached = true
+                let x=point.x-stop.x, y=stop.y-point.y
+                if hypot(x,y)>8 {
+                    let angle=atan2(0.72*x,y)
+                    let arc=atan2(sin(angle-bearing),cos(angle-bearing))
+                    bearing += arc*(1-exp(-dt*10))
+                }
+                let u=max(0,away/Action.dizzy.duration)
+                let back=max(0,min(1,(u-0.77)/0.23))
+                let amount=back*back*(3-2*back)
+                let at=CGPoint(x:stop.x+x*amount,y:stop.y-y*amount)
+                let turn = 0.76*bearing
+                let delta = atan2(a.dx,a.dy)-turn
+                let yaw = turn+amount*atan2(sin(delta),cos(delta))
+                a=Pose(action:away<0 ? .idle:.dizzy,time:t,t:max(0,away),u:u,dx:sin(yaw),dy:cos(yaw),speed:0)
+                if away<0 { a.gaze=SIMD2(bearing-yaw,0.12*cos(bearing)) }
+                pivot=point; offset = .zero; gaze = .zero
+                return (a,PointerAnchor(at,screen,scale,pal:pal,pose:a,balanced:true))
+            }
+            watch=nil
+        }
+        // Keep a small exploration inside the neck's range. Fade the
+        // gaze into a normal turn as continuous travel resumes.
+        let eye = SIMD2<Double>(0.91*local.x/radius,-0.31*local.y/radius)
+        gaze += (eye-gaze)*(1-exp(-dt*16))
+        a.gaze = gaze
+        let at = looking ? home:CGPoint(x:shown.x+offset.x,y:shown.y+offset.y)
+        if let locked=heldSide { a.carry?.side=locked }
+        var anchor = PointerAnchor(at,screen,scale,pal:pal,movement:looking ? 0:movement,pose:a,balanced:true)
+        let target=anchor.contact(point,scale:scale,amount:1)
+        let planting = [Action.left,.right,.both,.hold,.drag,.release].contains(a.action) || a.carry != nil
+        if !planting { heldSide=nil }
+        // Project the two shoulder lines onto the floor. Use a small
+        // deadband on hover, then keep the chosen limb through release.
+        let compact = ["biscuit","puddle","dex-025"].contains(pal.id)
+        let forward = compact ? 8.0:13.0
+        let height = compact && pal.id != "biscuit" ? 17.0:27.0
+        let score = (target.x-forward*a.dx)*a.dy - 0.30*(target.y-height-0.30*forward*a.dy)*a.dx
+        if chosen == nil || abs(score)>1.1 { chosen = score<0 ? -1:1 }
+        if planting && heldSide == nil { heldSide = score<0 ? -1:1 }
+        anchor.paw = heldSide ?? chosen ?? 1
+        a.plantedSide = anchor.paw
+        a.carry?.side = anchor.paw
+        return (a,anchor)
     }
 }

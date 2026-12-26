@@ -79,7 +79,7 @@ final class Motion {
         pressedAt = now
         trigger(button == 0 ? .left : button == 1 ? .right : button == 2 ? .both : .special,now)
     }
-    func frame(_ now:Double,_ point:CGPoint, held:Bool, restAngle:Double = 0.52, focus:Bool = false, item:DragKind? = nil,scale:Double = 1) -> Pose {
+    func frame(_ now:Double,_ point:CGPoint, held:Bool, restAngle:Double = 0.52, focus:Bool = false, item:DragKind? = nil,scale:Double = 1,looking:Bool = false) -> Pose {
         let dt = max(0.001,min(0.1,now-last))
         last = now
         if action == .scroll {
@@ -88,7 +88,8 @@ final class Motion {
         }
         let prev = position ?? point
         if position == nil { lastInput = now; start = now }
-        let x = point.x-prev.x, y = prev.y-point.y
+        if looking && prev != point { lastInput = now }
+        let x = looking ? 0:point.x-prev.x, y = looking ? 0:prev.y-point.y
         position = point
         let dist = hypot(x,y)
         if circles.update(point,now,held:held || press != nil) {
@@ -188,7 +189,7 @@ final class Motion {
         angle += step*delta>=0 && abs(step)>abs(delta) ? delta:step
         if abs(delta)<0.0001 { steering = 0 }
         let t = now-start
-        let moving = now-lastMove < 0.065 && ![.sleep,.sit,.lieDown,.stretch,.scroll,.dizzy,.special,.gentle].contains(action)
+        let moving = !looking && now-lastMove < 0.065 && ![.sleep,.sit,.lieDown,.stretch,.scroll,.dizzy,.special,.gentle].contains(action)
         travel.advance(dt:dt,speed:velocity,turn:steering/12,moving:moving,active:action,progress:t/action.duration)
         let f = t/action.duration
         var pose = Pose(action:action,time:now,t:t,u:action == .scroll ? wheel.phase : action.loops ? f-floor(f) : min(1,f),

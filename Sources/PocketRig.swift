@@ -83,8 +83,8 @@ struct PocketRig {
         let headY = -2.4*tuck+headRise*(1-g.rest)+g.rest*max(0,tall-belly)-run*1.5-quadWeight*2.4
         let neck = chest+V(2*g.sway+t.bank*3,headY-0.4*bounce+0.8*breath-g.pull,2+lean*0.72+g.rest*8+t.extensionPhase*1.8-balance*(1+run))
         let tilt = 0.1*g.listen-0.25*g.sway+0.14*g.fall+0.05*sin(time*2.7)-t.lean*0.14-0.24*sleep+0.045*press*sin(yaw)
-        let look = 0.32*g.listen+0.18*g.sway+0.095*sin(1.8*time)*(1-t.weight)+0.19*t.turnLag+0.42*sleep+0.055*(t.taps.y-t.taps.x)
-        let pitch = 0.11-0.21*tuck+g.look+0.04*breath+0.09*arch+leap*0.14+0.1*g.nod
+        let look = a.gaze.x+0.32*g.listen+0.18*g.sway+0.095*sin(1.8*time)*(1-t.weight)+0.19*t.turnLag+0.42*sleep+0.055*(t.taps.y-t.taps.x)
+        let pitch = a.gaze.y+0.11-0.21*tuck+g.look+0.04*breath+0.09*arch+leap*0.14+0.1*g.nod
         let head = SoftPart(a:a,scene:scene,center:neck,size:V(radius/18,tall/17,radius/18),yaw:look,pitch:pitch,roll:tilt)
         let blink = max(0,1-abs(time.truncatingRemainder(dividingBy:3.52)-2.11)*12)
         let closed = max(sleep,blink,tuck,g.fall,act == .gentle ? a.pulse:0)

@@ -139,7 +139,7 @@ export function build(id) {
 }
 
 export function pose(id, action, phase, t, time, heading, live, vx, vy,
-                     side, x, y, reach, press, gripX, gripY, lift, happy, axis, turn, tuck, drift, squash, cycle, weight, speed, groundCycle, fast, crossStep=0) {
+                     side, x, y, reach, press, gripX, gripY, lift, happy, axis, turn, tuck, drift, squash, cycle, weight, speed, groundCycle, fast, crossStep=0, look=0, pitch=0) {
     const pet = pets[id], {a, meshes, blocks} = pet;
     const clip = ({lieDown:'lie',hold:'drag',release:'idle',loading:'load'})[action] || action;
     const dt = time-pet.last;
@@ -193,6 +193,16 @@ export function pose(id, action, phase, t, time, heading, live, vx, vy,
     }
     if (clip==='gentle') heading+=2*Math.PI*THREE.MathUtils.smoothstep(phase,0.15,0.84);
     a.pose(cur,heading,from,blend,time,move);
+    if (look || pitch) {
+        a.r.head.rotateY(look);
+        a.r.head.rotateX(-pitch);
+        a.r.head.updateMatrixWorld(true);
+        const dir=new THREE.Vector3(), eye=new THREE.Vector3(0,0.352,0.936);
+        for (const e of a.r.eyes) {
+            e.g.getWorldDirection(dir);
+            e.g.visible=dir.dot(eye)>0.24;
+        }
+    }
     if (clip==='scroll' || clip==='dizzy') plant(pet,cur);
     if ((clip==='walk' || clip==='run' || clip==='drag' || clip==='idle') && weight>0.001) {
         pet.heading=heading+Math.asin(crossStep);
