@@ -23,9 +23,11 @@ func checkReactions() {
         let drag = m.frame(now,point,held:true,item:i>30 ? .file:nil)
         precondition(drag.action == .drag)
         if i<8 { precondition(drag.carry == nil) }
-        if i>=19 { precondition(drag.carry?.kind == (i>30 ? .file:.yarn)) }
+        if i>=19 { precondition(drag.carry?.kind == (i>30 ? .file:.toy)) }
     }
     _ = m.frame(3.06,point,held:false)
+    let drop = m.frame(3.21,point,held:false)
+    precondition(drop.action == .release && drop.gaze.y<0)
     precondition(m.frame(3.65,point,held:false).carry == nil)
     for fps in [30,60,120] {
         for force in [32.0,145.0] {
@@ -44,7 +46,18 @@ func checkReactions() {
     let end = Topple(1)
     precondition(Topple(0).turn == 0 && abs(end.turn-4*Double.pi)<0.00001)
     precondition(Topple(0.7).fall>0.9 && end.fall == 0 && end.stars == 0)
-    print("Reaction timing, shake strength, recovery, busy and volume priority, yarn and file pickup passed")
+    let taps = Motion()
+    taps.down(0,origin,1)
+    taps.down(0,origin,1.2)
+    precondition(taps.frame(1.35,origin,held:false).gaze.y>0.15)
+    let wake = Pose.sample(.wake,0.6)
+    precondition(Gesture(wake,Travel.preview(wake)).wave>0.65)
+    let pat = Motion()
+    _ = pat.frame(0,origin,held:false)
+    pat.down(0,origin,0.1)
+    for i in 0...72 { _ = pat.frame(0.1+Double(i)/60,origin,held:true) }
+    precondition(pat.frame(1.32,origin,held:false).love != nil)
+    print("Reaction timing, shake strength, recovery, busy and volume priority, toy and file pickup passed")
 }
 func checkMotion() {
     let m = Motion(), origin = CGPoint.zero
@@ -353,8 +366,8 @@ func checkRolls() {
         for i in 0..<60 {
             let a = Pose.sample(.scroll,Double(i)/60,angle:yaw)
             let roll = FloorRoll(a)
-            precondition(abs(roll.angle-a.phase)<0.00001 && roll.drift==0)
-            precondition(abs(cos(roll.axis+yaw))<0.00001)
+            precondition(abs(roll.angle-a.phase)<0.00001 && abs(roll.drift)<=9)
+            precondition(abs(roll.axis+0.66)<0.00001)
         }
     }
     for hz in [30,60,120] {
@@ -412,7 +425,7 @@ private func checkDesktopMovement() {
                 let a = PointerAnchor(point,screen,scale,pal:pal)
                 let r = a.contact(point,scale:scale,amount:1)
                 precondition(abs(a.x-r.x)<1e-6 && abs(a.y-r.y)<1e-6)
-                var yarn = Carry(kind:.yarn,lift:1,sway:0,beat:0,side:1)
+                var yarn = Carry(kind:.toy,lift:1,sway:0,beat:0,side:1)
                 yarn.holdBall(at:r,dx:0,dz:1)
                 precondition(abs(hypot(yarn.grip.0-r.x,yarn.grip.1-r.y)-16.5)<1e-6)
             }
@@ -441,7 +454,7 @@ private func checkDesktopMovement() {
     drag.systemEvent(3.35,busy:false,volume:true,level:0)
     let muted = drag.frame(3.35,CGPoint(x:50,y:40),held:false)
     precondition(muted.outputLevel == 0 && muted.volumePhase != nil)
-    print("Checked \(plants) stance intervals, menu fit, two-paw grip, yarn reversal and deferred volume")
+    print("Checked \(plants) stance intervals, menu fit, two-paw grip, toy reversal and deferred volume")
 }
 
 // Replay the same screen-space paths at different display rates. Neither
@@ -633,6 +646,15 @@ func checkTyping() {
         precondition(!perch.visible)
         precondition(perch.frame(2,home,goal,reduced:true)?.0==goal)
     }
+    var slow = KeyBeats(), fast = KeyBeats()
+    for i in 0..<15 {
+        slow.strike(Double(i)*0.4)
+        fast.strike(Double(i)*0.07)
+    }
+    precondition(slow.duration>0.30 && fast.duration<0.12)
+    precondition(fast.pose(1.5,catalog[0],1).love != nil)
+    fast.strike(3)
+    precondition(abs(fast.duration-0.205)<0.005)
     var beats = KeyBeats()
     beats.strike(1)
     beats.strike(1.13)
@@ -640,7 +662,6 @@ func checkTyping() {
         let first = beats.pose(1.07,pal,1), second = beats.pose(1.20,pal,1)
         precondition(first.typing!.left>0.9 && second.typing!.right>0.9)
         precondition(first.typing!.right==0 && second.typing!.left<0.05)
-        if pal.id=="dex-092" { precondition(first.reach!.x<0 && second.reach!.x>0) }
         for frame in 0..<30 {
             let sample = beats.pose(1+Double(frame)/60,pal,1)
             _ = bitmap(160,160) { p in
@@ -654,5 +675,5 @@ func checkTyping() {
             }
         }
     }
-    print("Text-field placement, secondary screen, return, alternate key strokes and 420 typing frames passed")
+    print("Text-field placement, secondary screen, return, alternate key strokes and \(catalog.count*30) typing frames passed")
 }

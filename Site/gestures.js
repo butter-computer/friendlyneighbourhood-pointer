@@ -35,6 +35,12 @@ export class RollClock {
   speed = 0
   boost = 0
   active = false
+  get low() {
+    if (!this.active) return 0
+    const left = this.landing ? this.until + this.landing.duration * 1000 - this.last : Infinity
+    const u = Math.min(1, Math.max(0, Math.min(this.last - this.began, left) / 120))
+    return u * u * (3 - 2 * u)
+  }
   get phase() {
     return this.turns - Math.floor(this.turns)
   }
@@ -42,6 +48,7 @@ export class RollClock {
     this.advance(now)
     const direction = Math.sign(delta)
     if (!this.active) {
+      this.began = now
       this.turns = 0
       this.speed = 1.35 * direction
     }

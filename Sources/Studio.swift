@@ -41,7 +41,7 @@ private struct PalTile: View {
                             let p = Pen(c)
                             let angle = 0.48 + 0.28*sin(t*2.3)
                             let pose = Pose.sample(.idle,(0.2+t/3).truncatingRemainder(dividingBy:1),angle:angle)
-                            let scale = pal.id == "dex-025" ? 0.62:0.69
+                            let scale = 0.69
                             p.group(Double(size.width)/2,Double(size.height)/2+6,0,scale,scale) { pal.draw(p,pose) }
                         }
                     }
@@ -76,14 +76,14 @@ private struct PalTile: View {
 }
 
 struct PalPicker: View {
-    static let size = NSSize(width:662,height:304)
+    static let size = NSSize(width:374,height:436)
     @ObservedObject var desktop: Desktop
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     private var accent: Color { pickerAccent(scheme) }
 
     private var tiles: some View {
-        LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:8),count:7),spacing:8) {
+        LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:8),count:3),spacing:8) {
             ForEach(catalog.indices,id:\.self) { i in
                 PalTile(pal:catalog[i],selected:i==desktop.index) {
                     if i != desktop.index { desktop.index = i }
@@ -107,13 +107,15 @@ struct PalPicker: View {
             HStack(spacing:8) {
                 Text("Size")
                 Slider(value:Binding(get:{ desktop.size },set:{ desktop.size = $0.rounded() }),in:28...100)
-                    .frame(width:125)
+                    .frame(maxWidth:.infinity)
                     .accessibilityLabel("Pal size")
                     .accessibilityValue("\(Int(desktop.size)) points")
                 Text("\(Int(desktop.size)) pt")
                     .monospacedDigit().foregroundStyle(.secondary)
                     .lineLimit(1).frame(width:49,alignment:.leading)
                 Spacer()
+            }.frame(height:40)
+            HStack(spacing:8) {
                 Toggle("Click feedback",isOn:$desktop.clickFeedback)
                     .toggleStyle(.switch)
                     .controlSize(.small)

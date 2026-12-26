@@ -1,4 +1,5 @@
 const shapes = {
+  paw: '<g fill="currentColor" stroke="none"><ellipse cx="4" cy="10" rx="2.3" ry="3.2" transform="rotate(-20 4 10)"/><ellipse cx="9" cy="5.5" rx="2.25" ry="3.25"/><ellipse cx="15" cy="5.5" rx="2.25" ry="3.25"/><ellipse cx="20" cy="10" rx="2.3" ry="3.2" transform="rotate(20 20 10)"/><path d="M5 18c0-2 2-4 4-6.4a4 4 0 0 1 6 0C17 14 19 16 19 18c0 5-4 2.6-7 2.6S5 23 5 18"/></g>',
   github:
     '<path fill="currentColor" stroke="none" d="M12 1a11 11 0 0 0-3.47 21.44c.55.1.75-.24.75-.53v-2.06c-3.06.67-3.7-1.3-3.7-1.3-.5-1.27-1.22-1.61-1.22-1.61-1-.68.08-.67.08-.67 1.1.08 1.68 1.13 1.68 1.13.98 1.68 2.57 1.2 3.2.92.1-.71.38-1.2.7-1.48-2.44-.28-5.01-1.23-5.01-5.44 0-1.2.43-2.19 1.14-2.96-.11-.28-.49-1.4.11-2.92 0 0 .93-.3 3.03 1.13a10.4 10.4 0 0 1 5.52 0c2.1-1.43 3.02-1.13 3.02-1.13.6 1.52.23 2.64.12 2.92.71.77 1.14 1.76 1.14 2.96 0 4.22-2.57 5.16-5.02 5.43.39.34.74 1.01.74 2.04v3.03c0 .3.2.64.76.53A11 11 0 0 0 12 1Z"/>',
   arrow: '<path d="M6 18 18 6M7 6h11v11"/>',
@@ -13,11 +14,6 @@ export function icon(key) {
   return `<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.95" stroke-linejoin="round" stroke-linecap="round" fill="none">${shapes[key]}</svg>`
 }
 const art = {
-  yarn: `<path d="M46 67C42 95 8 94 9 77s33-7 22 11q-7 12-34 8" fill="none" stroke="#dd5753" stroke-width="5"/>
-    <circle cx="56" cy="42" r="36" fill="#ff8271" stroke="#d54a47" stroke-width="3"/>
-    <path d="M29 21q43 1 52 45M23 31q38 0 48 43M20 42q33 0 41 35M23 55q19 2 25 21M54 8Q88 23 89 51M40 11q35 9 45 47" fill="none" stroke="#de514b" stroke-width="4"/>
-    <path d="M27 63Q34 35 76 14Q89 20 91 36Q55 44 46 75Z" fill="#ff8d79" stroke="#d74b44" stroke-width="3"/>
-    <path d="M33 67q14-34 48-46M40 71q15-32 47-42" fill="none" stroke="#d74b44" stroke-width="4"/>`,
   folder: `<path d="M6 30Q5 20 14 20h24l10 9h39q8 0 7 9v37q0 8-9 8H14q-8 0-8-9Z" fill="#267dc9" stroke="#15589d" stroke-width="3"/><path d="M10 34h80v33H10Z" fill="#f7fbff"/><path d="M3 41q-1-4 5-4h84q6 0 5 5l-4 37q0 5-6 5H14q-7 0-7-6Z" fill="#76caff" stroke="#3398e6" stroke-width="2"/><path d="M49 70q-21-14-10-19 6-3 10 4 10-13 15-1 2 6-15 16" fill="#cff5ff"/>`,
 }
 export const toy = (name) =>

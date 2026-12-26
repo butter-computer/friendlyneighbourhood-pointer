@@ -46,9 +46,9 @@ func renderFrames(_ folder:String) {
             let elapsed = stretch ? t-7.8:t
             let u = (elapsed/action.duration).truncatingRemainder(dividingBy:1)
             let pose = Pose(action:action,time:t,t:elapsed,u:u,dx:sin(angle),dy:cos(angle),speed:speed/1100,travel:travel)
-            let image = bitmap(2100,560) { p in
+            let image = bitmap(900,840) { p in
                 for (i,pal) in catalog.enumerated() {
-                    let x = (i%7)*300, y = (i/7)*280
+                    let x = (i%3)*300, y = (i/3)*280
                     p.c.setFillColor(p.color(i%2==0 ? "F6F5F3":"E8E8EE"))
                     p.c.fill(CGRect(x:x,y:y,width:300,height:280))
                     p.group(Double(x+150)+sin(angle)*14,Double(y+164),0,2.02,2.02) { pal.draw(p,pose) }

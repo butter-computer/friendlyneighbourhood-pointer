@@ -12,7 +12,7 @@ cp Info.plist "$contents/"
 cp Resources/{Pocket.js,Pocket.metal,Three-LICENSE.txt} "$contents/Resources/"
 
 exe="$contents/MacOS/PointerPals"
-swiftc -swift-version 5 -O -whole-module-optimization -target "$(uname -m)-apple-macosx14.0" Sources/*.swift Characters/{Collection,softpokepika,softpokeevee,softpokeghost,softbunny,softcats,softsnow,softdog,softfox,softotter,softplush,softpocketpets}.swift -o "$exe"
+swiftc -swift-version 5 -O -whole-module-optimization -target "$(uname -m)-apple-macosx14.0" Sources/*.swift Characters/{Collection,softpokeevee,softbunny,softcats,softsnow,softdog,softotter,softplush,softpocketpets}.swift -o "$exe"
 "$exe" --icon "$tmp/icon.png"
 mkdir "$tmp/Pal.iconset"
 for i in 16 32 128 256 512; do

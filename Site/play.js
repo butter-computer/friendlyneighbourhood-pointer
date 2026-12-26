@@ -1,5 +1,5 @@
 import { Motion, clamp, damp, loop } from './motion.js'
-import { RollClock, Pinwheel, tapDuration, tapFrame, reachFrame } from './gestures.js?v=roll3'
+import { RollClock, Pinwheel, tapDuration, tapFrame, reachFrame } from './gestures.js?v=pets2'
 
 // [first row, frame count, duration in ms, extent in model points]
 const rest = {
@@ -72,7 +72,7 @@ export function playground(arena, switchPhoto) {
   function prepare(id, key) {
     const image = new Image()
     image.decoding = 'async'
-    const version = key === 'rest' ? '?v=roll3' : ['grip', 'tap'].includes(key) ? '?v=wheel1' : ''
+    const version = '?v=pets2'
     image.src = `./assets/pals/${id}-${key}.webp${version}`
     return image
   }
@@ -100,7 +100,7 @@ export function playground(arena, switchPhoto) {
   // Use the visible portrait until the new pal's full sheet is decoded,
   // so a fast drop never leaves the old pal holding its file.
   const portraits = new Image()
-  portraits.src = './assets/pals/picker.webp?v=wheel1'
+  portraits.src = './assets/pals/picker.webp?v=pets2'
   let pendingPhoto
   function select(member, index) {
     if (pal === member) return
@@ -150,7 +150,7 @@ export function playground(arena, switchPhoto) {
   }
   function show(kind, reverse = false, delta = 24) {
     const t = time()
-    if (reduced.matches) return
+    if (arena.hidden || reduced.matches) return
     if (!active) {
       const slot = $('.photo[aria-pressed=true]').getBoundingClientRect()
       track({ x: slot.right + 10, y: slot.top + slot.height * 0.6 }, false)
@@ -200,7 +200,7 @@ export function playground(arena, switchPhoto) {
     previous = target
     const dist = Math.hypot(dx, dy)
     const drag = down?.drag
-    const yarn = drag && (!down?.toy || down.toy.dataset.toy === 'yarn')
+    const ball = drag && (!down?.toy || down.toy.dataset.toy === 'ball')
     if (drag && down?.toy) down.toy.classList.toggle('carrying', !reduced.matches && !!files.grip)
     const held = down && !drag && t - down.t > 350
     const still = t - lastInput
@@ -225,11 +225,11 @@ export function playground(arena, switchPhoto) {
     else reach = clamp(reach + dt * (hovering && !action ? 7.8 : action ? -14 : -6.6), 0, 1)
     if (reduced.matches) reaction = 'idle'
     else if (drag) {
-      draw('grip', view + 13, (yarn ? 16 : 0) + Math.floor(motion.phase * 16), 144, flip)
+      draw('grip', view + 13, (ball ? 16 : 0) + Math.floor(motion.phase * 16), 144, flip)
       reaction = null
     } else if (reaction === 'roll') {
       const frame = Math.min(63, Math.floor(action.roll.phase * 64))
-      draw('roll', view * 2 + Math.floor(frame / 32), frame % 32, 144, flip)
+      draw('roll', Math.round(action.roll.low * 7) * 2 + Math.floor(frame / 32), frame % 32, 144, false)
       reaction = null
     } else if (held) {
       draw('grip', view, t - down.t < 500 ? 30 : 31, 144, flip)
@@ -274,7 +274,7 @@ export function playground(arena, switchPhoto) {
     fit = reduced.matches || !anchored ? goal : damp(fit, goal, goal < fit ? 21 : 14, dt)
     if (Math.abs(fit - goal) < 0.002) fit = goal
     const scale = fit
-    const joint = yarn ? 2 : 0
+    const joint = ball ? 2 : 0
     const sample = clamp(fraction * 12, 0, 12)
     const a = pal.paws[Math.floor(sample)],
       b = pal.paws[Math.ceil(sample)]
@@ -400,7 +400,7 @@ export function playground(arena, switchPhoto) {
     el.style.top = (clamp(y, r, pageH - r) / pageH) * 100 + '%'
   }
   function move(e) {
-    if (dialog.open || !e.isPrimary || (down && down.id !== e.pointerId)) return
+    if (arena.hidden || dialog.open || !e.isPrimary || (down && down.id !== e.pointerId)) return
     const pt = point(e)
     if (down && (down.drag || distance(pt, down) > 5)) {
       down.drag = true
@@ -442,10 +442,12 @@ export function playground(arena, switchPhoto) {
   }
   function release(e) {
     if (!down || e.pointerId !== down.id) return
-    const { toy, drag, r } = down
+    const { toy, drag, r, t } = down
     down = null
     const dropped =
       e.type === 'pointerup' && e.clientX >= 0 && e.clientY >= 0 && e.clientX < w && e.clientY < h
+    const petted = dropped && !drag && !toy && time() - t >= 1100 && !reduced.matches
+    if (petted) show('love')
     if (dropped && toy?.dataset.photo) switchPhoto(toy)
     if (toy && drag) {
       if (dropped && !toy.dataset.photo) place(toy, e.pageX, e.pageY, r)
@@ -453,11 +455,16 @@ export function playground(arena, switchPhoto) {
       toy.classList.remove('held', 'carrying')
     }
     pendingPhoto = null
-    if (!dropped || e.pointerType === 'touch') leave()
+    if (petted && e.pointerType === 'touch') {
+      const reaction = action
+      setTimeout(() => {
+        if (action === reaction && !down) leave()
+      }, 1260)
+    } else if (!dropped || e.pointerType === 'touch') leave()
     else schedule()
   }
   function press(e) {
-    if (dialog.open || !e.isPrimary || down || e.button > 2) return
+    if (arena.hidden || dialog.open || !e.isPrimary || down || e.button > 2) return
     const pt = point(e)
     const toy = e.target.closest('.toy')
     const control = e.target.closest(interactive)
@@ -486,19 +493,27 @@ export function playground(arena, switchPhoto) {
     if (e.button === 1 && !e.target.closest(interactive)) e.preventDefault()
   })
   document.addEventListener('contextmenu', (e) => {
-    if (!e.target.closest(interactive)) e.preventDefault()
+    if (!arena.hidden && !e.target.closest(interactive)) e.preventDefault()
   })
   document.addEventListener(
     'wheel',
     (e) => {
-      if (dialog.open || e.ctrlKey || !e.deltaY || reduced.matches || down || e.target.closest('dialog'))
+      if (
+        arena.hidden ||
+        dialog.open ||
+        e.ctrlKey ||
+        !e.deltaY ||
+        reduced.matches ||
+        down ||
+        e.target.closest('dialog')
+      )
         return
       show('roll', e.deltaY < 0, Math.abs(e.deltaY) * (e.deltaMode ? 36 : 1))
     },
     { passive: true },
   )
   document.addEventListener('keydown', (e) => {
-    if (e.altKey || e.ctrlKey || e.metaKey || e.target.closest(interactive)) return
+    if (arena.hidden || e.altKey || e.ctrlKey || e.metaKey || e.target.closest(interactive)) return
     if (e.key === 'Escape' && down) {
       const id = down.id
       release({ pointerId: id, type: 'pointercancel' })
@@ -565,5 +580,5 @@ export function playground(arena, switchPhoto) {
   window.addEventListener('resize', resize)
   new ResizeObserver(resize).observe(arena)
   resize()
-  return { show, select }
+  return { show, select, leave }
 }

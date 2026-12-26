@@ -47,7 +47,7 @@ struct PointerAnchor {
         let lateral = (home.0-depth*sin(0.52))/cos(0.52)
         let rotation = depth*(dx-sin(restAngle))+side*lateral*(dz-cos(restAngle))
         let balance = balanced && pal.id != "dex-092" ? side*(6.5-lateral)*dz:0
-        if let ball = pose?.carry, ball.kind == .yarn, pal.id != "dex-092" {
+        if let ball = pose?.carry, ball.kind == .toy, pal.id != "dex-092" {
             // Keep the contact pad on the cursor. Rotate the shoulder line
             // around that pad as the ball rolls behind the chest.
             let width = pocket ? 0.0:1.8
@@ -55,7 +55,9 @@ struct PointerAnchor {
             let contact = (depth+width)*dx+ball.side*8.25*dz
             let rear = ease(-dz)
             x = natural+(contact-natural)*ball.lift
-            y = home.1-(pocket ? 1.5:2.4)*stride+(pocket ? 0:3)*(1-abs(side))
+            // Lower the beach ball below Puddle's beak without changing tap height.
+            let ballDrop = pal.id == "puddle" ? 4.0*ball.lift:0
+            y = home.1+ballDrop-(pocket ? 1.5:2.4)*stride+(pocket ? 0:3)*(1-abs(side))
                 - ball.lift*(2.475*ball.side*dx+rear*(pocket ? 8:12))
         } else if pocket {
             x = side*home.0+rotation+balance-side*1.4*stride

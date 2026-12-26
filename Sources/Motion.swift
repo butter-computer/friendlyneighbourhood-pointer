@@ -12,12 +12,14 @@ final class Motion {
     private var path = [(Double,CGPoint)](), nextShake = 0.0
     private var circles = CircleLove()
     private var loveAt = -100.0
+    private var repeatTap = -Double.infinity, lastTap:CGPoint?
+    private var putDown = -Double.infinity
     private var travel = Travel()
     private var carried:DragKind?
     private var lift = 0.0, sway = 0.0, swayVelocity = 0.0
     private var steering = 0.0
-    private var yarnAngle = 0.0
-    private var yarnAxis = SIMD2<Double>(1,0)
+    private var toyAngle = 0.0
+    private var toyAxis = SIMD2<Double>(1,0)
     private var outputLevel:Double?
     private var volumeStart = -Double.infinity
     private var pendingVolume = -Double.infinity
@@ -67,6 +69,10 @@ final class Motion {
         }
     }
     func down(_ button:Int, _ pos:CGPoint,_ now:Double) {
+        if button == 0, let tap = lastTap, now-pressedAt<0.32, hypot(tap.x-pos.x,tap.y-pos.y)<6 {
+            repeatTap = now
+        }
+        lastTap = button==0 ? pos:nil
         plantedSide = nil
         press = button == 0 ? pos:nil
         // Stop the pending turn at the displayed angle. A drag can steer
@@ -149,6 +155,9 @@ final class Motion {
             }
         }
         if !held {
+            // An intentional, still hold is a pet. Never reward text or file drags.
+            if press != nil && action == .hold && now-pressedAt>=1.1 { loveAt = now }
+            if action == .drag && lift>0.9 { putDown = now }
             if press != nil && (action == .drag || action == .hold) { trigger(.release,now) }
             press = nil
         }
@@ -176,7 +185,9 @@ final class Motion {
         // while planting the paw. Suppress the final few points of drift
         // from a button-down, then follow intentional travel normally.
         let planting = [.left,.right,.both,.hold].contains(action)
-        if action == .scroll || planting && (press != nil || now-pressedAt < 0.14 || dist < 0.5 && now-lastMove>0.09) {
+        if action == .scroll {
+            target = FloorRoll.heading
+        } else if planting && (press != nil || now-pressedAt < 0.14 || dist < 0.5 && now-lastMove>0.09) {
             target = angle
             steering = 0
         }
@@ -190,8 +201,8 @@ final class Motion {
         // Follow the short arc through ±pi. A low-pass on angular speed lets
         // the head lead, followed by the spine and then the tail.
         let delta = atan2(sin(heading-angle),cos(heading-angle))
-        let turnRate = 9+5*quick
-        let limit = 6+24*quick
+        let turnRate = action == .scroll ? 26:9+5*quick
+        let limit = action == .scroll ? 22:6+24*quick
         let desired = max(-limit,min(limit,delta*turnRate))
         steering += (desired-steering)*(1-exp(-dt*34))
         let step = steering*dt
@@ -201,11 +212,12 @@ final class Motion {
         let moving = now-lastMove < 0.065 && ![.sleep,.sit,.lieDown,.stretch,.scroll,.dizzy,.special,.gentle].contains(action)
         travel.advance(dt:dt,speed:velocity,turn:steering/12,moving:moving,active:action,progress:t/action.duration)
         let f = t/action.duration
+        if action == .scroll { travel.rest = wheel.low*0.78 }
         var pose = Pose(action:action,time:now,t:t,u:action == .scroll ? wheel.phase : action.loops ? f-floor(f) : min(1,f),
                     dx:sin(angle),dy:cos(angle),speed:min(1,velocity/1100),travel:travel)
-        // A plain drag gets a ball of yarn. Give the drag pasteboard time
+        // A plain drag gets the selected pal’s toy. Give the drag pasteboard time
         // to offer an actual document or text before picking up the toy.
-        let object:DragKind? = item ?? (action == .drag && t>0.14 ? .yarn:nil)
+        let object:DragKind? = item ?? (action == .drag && t>0.14 ? .toy:nil)
         let carrying = action == .drag && held && object != nil
         // Crossing the left screen margin moves the target continuously.
         // Keep the same paw planted until the hand and file have retracted.
@@ -225,15 +237,15 @@ final class Motion {
         if carrying { carried = object }
         lift = max(0,min(1,lift+dt*(carrying ? 7.2:-8.5)))
         if let kind = carried, lift>0 {
-            if kind == .yarn {
+            if kind == .toy {
                 // Follow the local tangent, retaining the spin direction
                 // around a bend and reversing it when the user doubles back.
                 let v = SIMD2<Double>(x,y)
-                let sign = x*yarnAxis.x+y*yarnAxis.y < 0 ? -1.0:1.0
-                if dist>0.01 { yarnAxis = v*(sign/dist) }
+                let sign = x*toyAxis.x+y*toyAxis.y < 0 ? -1.0:1.0
+                if dist>0.01 { toyAxis = v*(sign/dist) }
                 let distance = sign*dist/max(0.28,scale)
-                yarnAngle += max(-dt*15,min(dt*15,distance/9.5))
-                yarnAngle = yarnAngle.truncatingRemainder(dividingBy:2*Double.pi)
+                toyAngle += max(-dt*15,min(dt*15,distance/9.5))
+                toyAngle = toyAngle.truncatingRemainder(dividingBy:2*Double.pi)
             }
             let pull = max(-0.34,min(0.34,stroke.x/108))
             let n = max(1,Int(ceil(dt*120)))
@@ -244,10 +256,22 @@ final class Motion {
             }
             let beat = sin(travel.cycle*2*Double.pi)*travel.weight
             pose.carry = Carry(kind:kind,lift:lift*lift*(3-2*lift),sway:sway+0.07*beat,beat:1.3*beat,side:plantedSide ?? 1)
-            pose.carry?.rotation = yarnAngle
+            pose.carry?.rotation = toyAngle
         } else {
-            yarnAngle = 0; yarnAxis = SIMD2(1,0)
+            toyAngle = 0; toyAxis = SIMD2(1,0)
             carried = nil; sway = 0; swayVelocity = 0
+        }
+        // Secondary motion never changes the cursor hotspot or planted paw.
+        if action == .left && now-repeatTap<0.31 {
+            let bounce = sin(.pi*(now-repeatTap)/0.31)
+            pose.gaze.y = 0.20*bounce*bounce
+        } else if action == .release && now-putDown<Action.release.duration {
+            pose.gaze.y = -0.20*sin(.pi*pose.u)
+            pose.gaze.x = 0.13*sin(pose.phase)
+        } else if action == .hold && now-pressedAt>0.65 {
+            let elapsed = now-pressedAt-0.65
+            pose.gaze.y = 0.12*sin(5*elapsed)
+            pose.gaze.x = 0.09*sin(3*elapsed)
         }
         pose.push = SIMD2(x,y)*(4.1/160/dt)
         let love = (now-loveAt)/Action.gentle.duration

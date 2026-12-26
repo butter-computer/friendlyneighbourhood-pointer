@@ -1,22 +1,28 @@
 import assert from 'node:assert/strict'
 import { readFileSync, statSync } from 'node:fs'
 import { RollClock, Pinwheel, tapDuration, tapFrame, reachFrame } from '../../Site/gestures.js'
-import { album } from '../../Site/photos.js'
+import { TypingTempo, demos } from '../../Site/demos.js'
 import { Motion, loop } from '../../Site/motion.js'
 
 const assets = new URL('../../Site/assets/pals/', import.meta.url)
 const pals = JSON.parse(readFileSync(new URL('pals.json', assets)))
 assert.deepEqual(
   pals.map((p) => p.id),
-  ['soot', 'dex-133', 'dex-092', 'puddle'],
+  ['dex-133', 'bunny-2', 'soot', 'snow', 'puddle', 'clover', 'biscuit', 'otter-1', 'shiba-1'],
 )
+assert.equal(new Set(pals.map((p) => p.toy)).size, 9)
 for (const { id, paws } of pals) {
-  // A missing row or incorrect cell size would flash another pose mid-loop.
-  const sheet = readFileSync(new URL(id + '-perch.webp', assets))
-  assert.equal(sheet.toString('ascii', 8, 16), 'WEBPVP8L')
-  const size = sheet.readUInt32LE(21)
-  assert.equal(1 + (size & 0x3fff), 8 * 256)
-  assert.equal(1 + ((size >>> 14) & 0x3fff), 8 * 256)
+  function dimensions(name, width, height) {
+    const sheet = readFileSync(new URL(id + '-' + name + '.webp', assets))
+    assert.equal(sheet.toString('ascii', 8, 16), 'WEBPVP8L')
+    const size = sheet.readUInt32LE(21)
+    assert.equal(1 + (size & 0x3fff), width)
+    assert.equal(1 + ((size >>> 14) & 0x3fff), height)
+  }
+  if (['soot', 'puddle', 'otter-1', 'dex-133'].includes(id)) dimensions('perch', 2048, 2048)
+  dimensions('demo', 16 * 180, 2 * 180 * demos.length)
+  dimensions('toy', 112, 112)
+  dimensions('roll', 32 * 124, 16 * 124)
   assert.equal(paws.length, 13)
   for (const contacts of paws) {
     assert.equal(contacts.length, 4)
@@ -26,25 +32,17 @@ for (const { id, paws } of pals) {
     assert.ok(statSync(new URL(id + '-' + type + '.webp', assets)).size > 0)
   }
 }
-// Every drop consumes one print, leaves the other two alone, and puts
-// the previous pal back in the same slot.
-const ids = pals.map((p) => p.id)
-for (const pattern of [[0], [0, 1, 2], [2, 1, 1, 0, 2]]) {
-  const deck = album(ids)
-  const seen = new Set([deck.current, ...deck.photos])
-  for (let i = 0; i < 100; i++) {
-    const old = [...deck.photos],
-      slot = pattern[i % pattern.length],
-      current = deck.current
-    assert.equal(deck.pick(slot), old[slot])
-    assert.equal(deck.current, old[slot])
-    assert.equal(deck.photos[slot], current)
-    assert.equal(new Set([deck.current, ...deck.photos]).size, 4)
-    for (const j of [0, 1, 2]) if (j !== slot) assert.equal(deck.photos[j], old[j])
-    seen.add(deck.photos[slot])
-  }
-  assert.equal(seen.size, ids.length)
+const slowKeys = new TypingTempo(),
+  quickKeys = new TypingTempo()
+for (let i = 0; i < 14; i++) {
+  slowKeys.strike(400 * i)
+  quickKeys.strike(70 * i)
+  assert.equal(quickKeys.right, Boolean(i % 2))
 }
+assert.ok(quickKeys.duration < 120 && slowKeys.duration > 300)
+assert.equal(quickKeys.frame(3000), null)
+quickKeys.strike(4000)
+assert.ok(Math.abs(quickKeys.duration - 205) < 1)
 for (const hz of [30, 60, 90, 120, 144]) {
   const dt = 1 / hz
   for (const dir of [-1, 1]) {
@@ -53,6 +51,7 @@ for (const hz of [30, 60, 90, 120, 144]) {
       const t = (i * 1000) / hz,
         before = roll.turns
       roll.push((dir * 1500) / hz, t)
+      if (i > hz) assert.equal(roll.low, 1)
       if (i > hz) assert.ok((roll.turns - before) * dir * hz > 2.4)
     }
     const before = roll.turns
@@ -124,5 +123,5 @@ const circle = Array.from({ length: 65 }, (_, i) => ({
 assert.ok(loop([{ x: 110, y: 200, t: -40 }, ...circle]))
 assert.ok(!loop(circle.map((p) => ({ ...p, x: 0 }))))
 console.log(
-  'All four 64-frame loops, pal assets, contacts, 300 photo swaps, pinwheel, click frames, gestures, and motion traces at 30–144 Hz passed.',
+  'Nine pets and toys, six demo actions, typing tempo, contacts, pinwheel, click frames, gestures, and motion traces at 30–144 Hz passed.',
 )

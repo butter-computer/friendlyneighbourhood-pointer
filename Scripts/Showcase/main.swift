@@ -4,8 +4,8 @@ import AppKit
 // pointer and fictional workspaces. No screen capture or live user data.
 let scene=Int(CommandLine.arguments[1])!
 let movie=CommandLine.arguments.contains("--movie")
-let name=["black-cat","gastly","puddle","eevee"][scene]
-let actor=catalog.first { $0.id == ["soot","dex-092","puddle","dex-133"][scene] }!
+let name=["black-cat","otter","puddle","eevee"][scene]
+let actor=catalog.first { $0.id == ["soot","otter-1","puddle","dex-133"][scene] }!
 let frames=[570,450,450,720][scene]
 let desktop=CGRect(x:0,y:0,width:width,height:height)
 let m=Motion()

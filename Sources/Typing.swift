@@ -23,10 +23,12 @@ final class TypingProbe {
         nextProbe = 0
         generation &+= 1
         count = Self.keyCount
+        beats = KeyBeats()
     }
     func poll(_ now:Double,_ point:CGPoint,held:Bool) -> (CGRect,KeyBeats)? {
         let keys = Self.keyCount
-        let changed = keys != count
+        let presses = keys &- count
+        let changed = presses != 0
         count = keys
         if held || origin.map({ hypot(point.x-$0.x,point.y-$0.y)>3 }) == true {
             if origin != nil { cancel() }
@@ -46,7 +48,7 @@ final class TypingProbe {
         }
         if changed && NSEvent.modifierFlags.intersection([.command,.control]).isEmpty {
             lastKey = now
-            beats.strike(now)
+            beats.strike(now, count:Int(presses))
         }
         if !pending && now>=nextProbe && now-lastKey<1.25 {
             nextProbe = now+0.14
@@ -116,27 +118,54 @@ final class TypingProbe {
 }
 
 struct KeyBeats {
-    private var left = -Double.infinity, right = -Double.infinity
-    mutating func strike(_ t:Double) {
-        if left<=right { left = t } else { right = t }
+    // Capture the duration at takeoff. The next keystroke can change pace
+    // without retiming a paw already in the air.
+    private struct Stroke {
+        var start = -Double.infinity, duration = 0.205
+        func pressure(_ now:Double) -> Double {
+            let u = (now-start)/duration
+            guard u>0, u<1 else { return 0 }
+            return pow(sin(.pi*pow(u,0.78)),2)
+        }
+    }
+    private var left = Stroke(), right = Stroke()
+    private var last = -Double.infinity, interval = 0.14
+    private(set) var duration = 0.205
+    private var streak = 0
+    private var cheer = -Double.infinity, celebrate = false
+    mutating func strike(_ t:Double, count:Int = 1) {
+        let elapsed = t-last
+        let n = min(2,max(1,count))
+        if elapsed>0.75 {
+            interval = 0.14
+            streak = 0
+        } else {
+            let gap = min(0.38,max(0.045,elapsed/Double(n)))
+            interval += (gap-interval)*0.47
+        }
+        duration = min(0.33,max(0.095,interval*1.46))
+        last = t
+        streak += n
+        // A tiny celebration after a sustained burst, once the user pauses.
+        if elapsed>0.35 { celebrate = false }
+        if streak>=14 && t-cheer>6 { cheer = t; streak = 0; celebrate = true }
+        for i in (0..<n).reversed() {
+            let stroke = Stroke(start:t-Double(i)*min(interval,0.045),duration:duration)
+            if left.start<=right.start { left = stroke } else { right = stroke }
+        }
     }
     func pose(_ now:Double,_ pal:Pal,_ strength:Double) -> Pose {
-        // Let the first stroke land just after arrival. A second paw can
-        // already be lifting while the first finishes its return.
-        func beat(_ t:Double) -> Double {
-            let u = min(1,max(0,(now-t)/0.205))
-            return pow(sin(.pi*pow(u,0.78)),2)*strength
-        }
-        let l = beat(left), r = beat(right)
+        let l = left.pressure(now)*strength, r = right.pressure(now)*strength
         let pressure = max(l,r)
         var a = Pose(action:.idle,time:now,t:now,u:now.truncatingRemainder(dividingBy:3)/3,
                      dx:0,dy:1,speed:0)
-        a.travel = Travel(sit:pal.id=="dex-092" ? 0:0.58*strength,taps:SIMD2(l,r)*0.48,
+        a.travel = Travel(sit:0.58*strength,taps:SIMD2(l,r)*0.48,
                           impact:pressure*0.52,lean:(l-r)*0.18)
         a.gaze = SIMD2(0.095*(r-l),-0.10*strength-0.09*pressure)
         a.typing = TypingPaws(left:l,right:r,amount:strength)
-        if pal.id=="dex-092" {
-            a.reach = Reach(x:10*(r-l),y:31,amount:strength*(0.36+0.64*pressure))
+        let pause = now-last
+        if celebrate && pause>0.35 && pause<1.20 && strength>0.9 {
+            a.love = (pause-0.35)/0.85
         }
         return a
     }

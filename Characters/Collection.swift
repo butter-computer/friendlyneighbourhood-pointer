@@ -7,18 +7,13 @@ private func pick(_ family:[Pal],_ id:String,_ name:String? = nil) -> Pal {
 }
 
 let catalog = [
-    pick(family_softpokepika,"dex-025"),
     pick(family_softpokeevee,"dex-133"),
-    pick(family_softpokeevee,"dex-197"),
-    pick(family_softpokeghost,"dex-092"),
     pick(family_softbunny,"bunny-2","Bunny"),
     pick(family_softcats,"soot","Black Cat"),
     pick(family_softsnow,"snow"),
-    pick(family_softdog,"shiba-1","Shiba"),
-    pick(family_softfox,"fox-2","Red Fox"),
-    pick(family_softotter,"otter-1","Otter"),
-    pick(family_softpocketpets,"biscuit"),
-    pick(family_softplush,"marshmallow"),
     pick(family_softpocketpets,"puddle"),
-    pick(family_softplush,"clover")
+    pick(family_softplush,"clover"),
+    pick(family_softpocketpets,"biscuit"),
+    pick(family_softotter,"otter-1","Otter"),
+    pick(family_softdog,"shiba-1","Shiba")
 ]

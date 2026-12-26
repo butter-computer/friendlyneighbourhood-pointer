@@ -86,7 +86,7 @@ final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopove
     func applicationDidFinishLaunching(_ n:Notification) {
         defaults.register(defaults:["size":50.0,"clickFeedback":true])
         clickFeedback = defaults.bool(forKey:"clickFeedback")
-        index = catalog.firstIndex { $0.id == defaults.string(forKey:"pal") } ?? 0
+        index = catalog.firstIndex { $0.id == defaults.string(forKey:"pal") } ?? catalog.firstIndex { $0.id == "soot" }!
         size = min(100,max(28,defaults.double(forKey:"size")))
         pointerMode = PointerMode.load(from:defaults)
         panel.isOpaque = false; panel.hasShadow = false; panel.backgroundColor = .clear
@@ -340,7 +340,7 @@ extension Desktop {
                 }
             }
         }
-        print("Dot tracked 252 fractional and edge positions at three sizes")
+        print("Dot tracked \(catalog.count*18) fractional and edge positions at three sizes")
     }
     private func checkOverlay() {
         let prior = (pointerMode,size,index)
@@ -458,7 +458,7 @@ func edgeSheet(_ path:String) {
         for (row,background) in ["F4F4F6","393944"].enumerated() {
             p.c.setFillColor(p.color(background))
             p.c.fill(CGRect(x:0,y:row*size,width:4*size,height:size))
-            for (col,id) in ["soot","snow","bunny-2","fox-2"].enumerated() {
+            for (col,id) in ["soot","snow","bunny-2","shiba-1"].enumerated() {
                 guard let pal = catalog.first(where: { $0.id == id }) else { continue }
                 let box = CGRect(x:col*size-32,y:row*size-32,width:size+64,height:size+64)
                 Overlay.paint(p,box,pal,.sample(.walk,0.21,angle:0.92))

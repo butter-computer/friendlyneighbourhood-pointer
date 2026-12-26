@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 mkdir -p .build
 frames=$(mktemp -d .build/loop.XXXXXXXX)
 trap 'rm -rf "$frames"' EXIT
-for name in black-cat gastly puddle eevee; do
+for name in black-cat otter puddle eevee; do
     src="Docs/Media/$name"
     mkdir "$frames/$name"
     ffmpeg -v error -i "$src.mp4" -vf 'fps=20,scale=736:460:flags=lanczos' -compression_level 1 "$frames/$name/%04d.png"

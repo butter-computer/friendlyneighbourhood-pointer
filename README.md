@@ -4,10 +4,10 @@
 
 <h1 align="center">Friendly Neighbourhood Pointer</h1>
 
-<p align="center">A tiny companion for your Mac. Pick one of 14 pals and watch it run, tap, roll and carry your files.</p>
+<p align="center">A tiny companion for your Mac. Pick one of nine pals and watch it run, tap, roll and carry your files.</p>
 
 <p align="center">
-  <a href="https://butter-computer.github.io/friendlyneighbourhood-pointer/">Play with Pawsy</a> · <a href="#install">Install</a> · <a href="agentinstall.md">Agent instructions</a> · <a href="https://raw.githubusercontent.com/butter-computer/friendlyneighbourhood-pointer/main/Docs/Media/friendlyneighbourhood-pointer.mp4">Download all four demos in one video</a>
+  <a href="https://butter-computer.github.io/friendlyneighbourhood-pointer/">Play with Pawsy</a> · <a href="#install">Install</a> · <a href="agentinstall.md">Agent instructions</a>
 </p>
 
 [![Black Cat runs in circles, sends hearts and drags Lookout.jpg into a folder](Docs/Media/black-cat.webp)](https://raw.githubusercontent.com/butter-computer/friendlyneighbourhood-pointer/main/Docs/Media/black-cat.mp4)
@@ -34,33 +34,19 @@ cd friendlyneighbourhood-pointer
 
 The installer builds from source, runs the checks and opens `~/Applications/Pointer Pals.app`. It signs the build locally. The app isn’t notarized and doesn’t start at login.
 
-## Meet three more pals
+## Meet the pets
 
-[![Gastly uses its tongue to check off four pieces of camera gear](Docs/Media/gastly.webp)](https://raw.githubusercontent.com/butter-computer/friendlyneighbourhood-pointer/main/Docs/Media/gastly.mp4)
+[Try all nine pets](https://butter-computer.github.io/friendlyneighbourhood-pointer/#pets) and choose Drag, Type, Roll, Nap, Hearts or Wave. Type a few letters to set the pace, or choose a pet to take it back to the playground.
 
-<p align="center"><strong>Gastly</strong> · Each click lands on the tip of its tongue.</p>
-
-[![Puddle races around a music player, taps Next and rolls on scroll](Docs/Media/puddle.webp)](https://raw.githubusercontent.com/butter-computer/friendlyneighbourhood-pointer/main/Docs/Media/puddle.mp4)
-
-<p align="center"><strong>Puddle</strong> · Flick the pointer to sprint. Scroll up or down to roll in opposite directions.</p>
-
-[![Eevee runs across the desktop, rolls as a trail guide scrolls down and back up, then saves a walk](Docs/Media/eevee.webp)](https://raw.githubusercontent.com/butter-computer/friendlyneighbourhood-pointer/main/Docs/Media/eevee.mp4)
-
-<p align="center"><strong>Eevee</strong> · Walk, sprint, turn and roll along with the page.</p>
-
-The camera zooms in on the action. The previews use the app’s animation code, scripted movements and fictional desktops. Select a preview for its full 60 fps video.
-
-[Compare all 14 pals side by side](https://raw.githubusercontent.com/butter-computer/friendlyneighbourhood-pointer/main/Docs/Media/movement.mp4) as they follow the same path, turn, carry a file and roll. [Check foot placement, yarn, menu scaling and volume](https://raw.githubusercontent.com/butter-computer/friendlyneighbourhood-pointer/main/Docs/Media/footwork.mp4) with the click point and ground marked.
+[![All nine pets showing their toys, typing, rolling, napping, sending hearts and waving](Docs/Media/pals.png)](https://butter-computer.github.io/friendlyneighbourhood-pointer/#pets)
 
 ## Reactions
 
-[Watch the Black Cat gesture grid](https://raw.githubusercontent.com/butter-computer/friendlyneighbourhood-pointer/main/Docs/Media/reactions.mp4) · [Compare the reactions of all 14 pals](https://raw.githubusercontent.com/butter-computer/friendlyneighbourhood-pointer/main/Docs/Media/all-pals.mp4)
-
 - Your pal follows even small pointer movements. Move faster to quicken the walk and eventually sprint.
-- Scroll to roll forward or backward along the direction your pal faces. Keep scrolling to turn continuously, reverse to brake and roll the other way, or stop to land upright.
-- Type in a supported text field with Accessibility enabled and your pal perches on its top edge with a tiny keyboard. Move the pointer, click or scroll to bring it back immediately. It returns on its own after a short pause.
-- Click for a tap with the closer paw, right-click for a side reach or middle-click for a raised paw. Gastly uses its tongue.
-- Drag a file or text to carry a tiny page. On other drags, the pal rolls a ball of yarn between both paws. The far paw and ball slip behind the body as the pal turns. Gastly guides the ball with its tongue.
+- Scroll to tuck down and roll sideways at an angle. Keep scrolling to turn continuously, reverse to brake and roll the other way, or stop to land upright.
+- Type in a supported text field with Accessibility enabled and your pal perches on its top edge with a tiny keyboard. Their paws speed up and slow down with you. Pause after a burst for hearts. Move the pointer, click or scroll to bring it back immediately. It returns on its own after a short pause.
+- Click for a tap with the closer paw, right-click for a side reach or middle-click for a raised paw. Hold still for a little over a second and release for hearts.
+- Drag a file or text to carry a tiny page. On other drags, your pal rolls a favorite toy. The cats have yarn, Bunny has a radish, Eevee has an acorn, Shiba has a tennis ball, Otter has a shell, Clover has a strawberry, Puddle has a beach ball and Biscuit has a cookie.
 - Change direction to turn while walking. Fast sweeps keep the pal with the pointer.
 - Shake the pointer gently for a hop and turn. A wider, faster shake sends the pal spinning onto its side before it gets up.
 - Adjust the Mac’s output volume to see a tiny level meter and a listening reaction. Muting shows a cross. Availability depends on the audio device. The pal waits during slower app launches. With existing Accessibility access, it can also notice when the foreground app reports it is busy or stops responding.
@@ -68,7 +54,7 @@ The camera zooms in on the action. The previews use the app’s animation code, 
 
 ## Make it yours
 
-Click the **high-five cat** in the menu bar. Choose a pal, set its size from 28 to 100 points and choose a pointer style. Turn **Click feedback** on or off to show a tiny gold spark where the paw or tongue lands. Changes save automatically.
+Click the **high-five cat** in the menu bar. Choose a pal, set its size from 28 to 100 points and choose a pointer style. Turn **Click feedback** on or off to show a tiny gold spark where the paw lands. Changes save automatically.
 
 | Pointer | What you see |
 | --- | --- |

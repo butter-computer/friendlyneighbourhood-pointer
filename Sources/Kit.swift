@@ -20,7 +20,8 @@ struct Pal {
         if pose.action == .special {
             clean = Pose(action:.idle,time:pose.time,t:pose.t,u:pose.u,dx:pose.dx,dy:pose.dy,speed:pose.speed,bones:pose.bones,travel:pose.travel)
         }
-        if clean.effects, let reach=clean.reach, clean.carry?.kind == .yarn, id != "dex-092" {
+        if clean.effects, let reach=clean.reach, clean.carry?.kind == .toy, id != "dex-092" {
+            clean.carry?.toy = toy
             clean.carry?.holdBall(at:reach,dx:clean.dx,dz:clean.dy)
             // The body itself masks the yarn on the back half of a turn.
             clean.carry?.ball(p)
@@ -166,8 +167,107 @@ extension Pal {
 }
 
 // A symbolic page, attached to the free paw. Never contains user content.
-enum DragKind { case file, text, yarn }
+enum DragKind { case file, text, toy }
+// The contact radius stays constant so swaps never move a paw or the cursor.
+enum RollingToy:String, CaseIterable {
+    case acorn, radish, yarn, lavenderYarn, beachBall, berry, cookie, shell, tennis
+    var label:String {
+        switch self {
+        case .lavenderYarn: return "lavender yarn"
+        case .beachBall: return "beach ball"
+        case .tennis: return "tennis ball"
+        case .berry: return "strawberry"
+        default: return rawValue
+        }
+    }
+    func draw(_ p:Pen) {
+        func disk(_ fill:String,_ edge:String) { p.dot(0,0,9.5,fill,edge,1.1) }
+        func leaves(_ color:String) {
+            for i in -1...1 {
+                p.group(0,-6,Double(i)*0.97) { p.oval(0,-2.3,1.9,4,color) }
+            }
+        }
+        switch self {
+        case .yarn, .lavenderYarn:
+            let lilac = self == .lavenderYarn
+            let thread = lilac ? "EAE1FF":"FFBEC0", dark = lilac ? "7660BD":"B53758"
+            disk(lilac ? "B299F8":"F26A7C",dark)
+            p.curve((-9,0),(-3,0),(3,-5),(3,-8),thread,1.7)
+            p.curve((-8,4),(-3,3),(5,-2),(6,-6),dark,1.4)
+            p.curve((-5,7),(-2,3),(5,3),(9,0),thread,1.6)
+            p.curve((-6,-6),(-5,-4),(-4,-3),(-3,-3),dark,1.5)
+            p.curve((1,5),(2,6),(3,7),(4,7),dark,1.4)
+        case .acorn:
+            p.oval(0,1.3,8.2,8.6,"F1A94E","91482C",1.2)
+            p.curve((0,-7),(0,-9),(1,-10),(3,-11),"653F32",2.5)
+            p.oval(0,-4.6,9.8,4.9,"84482F")
+            for x in [-5.0,0,5] { p.line([(x-1,-5),(x,-3.7)],"CE8351",1.5) }
+            p.oval(-4,3,1.2,2,"FFDF92")
+        case .radish:
+            p.curve((0,7),(0,10),(3,10),(3,11),"CF5775",1.8)
+            p.oval(0,0.6,9,8.4,"FFF6DB","CD486A",1.1)
+            p.oval(0,-1,9.3,7.1,"F05579")
+            p.oval(-4,-1,2,1.3,"FFB6BE")
+            leaves("6CA943")
+        case .beachBall:
+            disk("FFF8E9","59739B")
+            p.group {
+                p.c.addEllipse(in:CGRect(x:-9.4,y:-9.4,width:18.8,height:18.8))
+                p.c.clip()
+                for (i,ink) in ["FF6556","39AEE3","FFBE38"].enumerated() {
+                    p.group(-2,-2,Double(i)*2*Double.pi/3) {
+                        p.poly([(0,0),(5,-15),(-8,-16),(-6,-6)],ink)
+                    }
+                }
+            }
+            p.dot(-2,-2,2.4,"FFF8E9")
+        case .berry:
+            p.oval(0,0.4,9,9.1,"F44752","BB354C",1.1)
+            for (x,y) in [(-5.0,-1.0),(0,-2),(5,-1),(-2.5,3),(3,3),(0,6.4)] {
+                p.oval(x,y,0.82,1.2,"FFE79A")
+            }
+            leaves("419857")
+        case .cookie:
+            disk("F2B564","A55D38")
+            for (x,y,r) in [(-4.5,-4.0,1.6),(2,-5,2),(5,1.6,1.6),(-1,0.3,1.9),(-4,5,1.5),(1.8,6,1.3)] {
+                p.dot(x,y,r,"693923")
+            }
+        case .shell:
+            p.oval(0,6,6.3,3.8,"EC8B6C","AC535D",1)
+            for i in -2...2 {
+                p.group(0,6,Double(i)*0.42) {
+                    p.oval(0,-8,3.9,i==0 ? 8:7.5,"FFB7A1","CF6367",0.94)
+                    p.line([(0,-6),(0,-11)],"FFF0D0",1.2)
+                }
+            }
+            p.dot(0,6,2.4,"FFF0CF")
+        case .tennis:
+            disk("BDDD49","668D29")
+            for sign in [-1.0,1] {
+                p.group(0,0,0,sign,1) { p.curve((5,-7.5),(-0.8,-4),(-0.8,4),(5,7.5),"FFFFEB",1.85) }
+            }
+        }
+    }
+}
+
+extension Pal {
+    var toy:RollingToy {
+        switch id {
+        case "dex-133": return .acorn
+        case "bunny-2": return .radish
+        case "snow": return .lavenderYarn
+        case "puddle": return .beachBall
+        case "clover": return .berry
+        case "biscuit": return .cookie
+        case "otter-1": return .shell
+        case "shiba-1": return .tennis
+        default: return .yarn
+        }
+    }
+}
+
 struct Carry {
+    var toy:RollingToy = .yarn
     let kind:DragKind
     let lift,sway,beat:Double
     var side:Double
@@ -205,19 +305,14 @@ struct Carry {
         let center:Pt = tongue.map { ($0.x-4*side*lift,$0.y+7*lift) } ?? self.center
         let scale = (tongue == nil ? 1.0:0.87)*lift
         p.group(center.0,center.1,rotation,scale,scale) {
-            p.dot(0,0,9.5,"F26A7C","A93656",1.15)
-            p.curve((-9,0),(-3,0),(3,-5),(3,-8),"FFBEC0",1.7)
-            p.curve((-8,4),(-3,3),(5,-2),(6,-6),"BF3D60",1.4)
-            p.curve((-5,7),(-2,3),(5,3),(9,0),"FFB2AE",1.6)
-            p.curve((-6,-6),(-5,-4),(-4,-3),(-3,-3),"BD3F5C",1.5)
-            p.curve((1,5),(2,6),(3,7),(4,7),"B53758",1.4)
+            toy.draw(p)
         }
     }
     func draw(_ p:Pen,coat:String,edge:String? = nil,tongue:Reach? = nil) {
         guard lift>0.008 else { return }
         let at = tongue.map { ($0.x,$0.y) } ?? grip
         let scale = (tongue == nil ? 1.0:0.87)*lift
-        if kind == .yarn {
+        if kind == .toy {
             if tongue != nil {
                 ball(p,tongue:tongue)
                 p.oval(at.0,at.1,3.9*scale,3.5*scale,"F56989")

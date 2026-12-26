@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p Docs/Media .build/showcase
 swiftc -O -whole-module-optimization $(find Sources -name '*.swift' ! -name main.swift) Characters/{Collection,softpokepika,softpokeevee,softpokeghost,softbunny,softcats,softsnow,softdog,softfox,softotter,softplush,softpocketpets}.swift Scripts/Showcase/*.swift -o .build/showcase/render
-names=(black-cat gastly puddle eevee)
+names=(black-cat otter puddle eevee)
 for i in 0 1 2 3; do
     if [[ "${1:-}" == --stills ]]; then
         .build/showcase/render "$i"

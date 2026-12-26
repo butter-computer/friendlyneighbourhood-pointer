@@ -28,7 +28,7 @@ func draw(_ pal:Pal,_ name:String,_ action:Action,_ phase:Double,_ yaw:Double,_ 
     a = Pose(action:action,time:time,t:a.t,u:a.u,dx:a.dx,dy:a.dy,speed:a.speed)
     let pt=CGPoint(x:512,y:512)
     if action == .drag {
-        a.carry=Carry(kind:.yarn,lift:1,sway:0.34*sin(a.phase),beat:sin(a.phase),side:1,rotation:a.phase)
+        a.carry=Carry(kind:.toy,lift:1,sway:0.34*sin(a.phase),beat:sin(a.phase),side:1,rotation:a.phase)
     }
     let anchor=PointerAnchor(pt,CGRect(x:0,y:0,width:1024,height:1024),1,pal:pal,pose:a)
     if [.left,.right,.both,.drag].contains(action) {

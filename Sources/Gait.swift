@@ -95,7 +95,7 @@ struct Travel {
                       grip:a.action == .drag ? 1:lettingGo,
                       sit:a.action == .loading ? 0.74 : a.action == .sit ? ease(a.t*2.6) : a.action == .sleep ? 1:max(waking,down),
                       asleep:a.action == .sleep ? ease(a.t*1.65):waking,
-                      rest:a.action == .sleep ? 1:max(waking,down),
+                      rest:a.action == .scroll ? 0.78:a.action == .sleep ? 1:max(waking,down),
                       brace:a.action == .hold ? 1:0,
                       tension:a.action == .drag ? 0.74+0.19*sin(a.phase):lettingGo,
                       extensionPhase:a.action == .run ? 1:0,
@@ -206,7 +206,8 @@ struct Gesture {
         listen = a.action == .loading ? sin(a.phase):0
         nod = a.action == .volume ? (0.35+0.65*(a.outputLevel ?? 1))*a.pulse*(0.68-0.32*cos(2.5*a.phase)):0
         let salute = smooth(a.u/0.38)*(1-smooth((a.u-0.51)/0.49))
-        wave = a.action == .both ? salute : a.action == .right ? 0.85*salute : 0
+        let greeting = a.action == .wake ? 0.74*beat(0.25,0.96):0
+        wave = a.action == .both ? salute : a.action == .right ? 0.85*salute : greeting
         rest = max(t.rest,t.asleep)
         look = 0.13*hold+0.17*stretch+0.1*release-0.08*pull+0.19*nod+0.13*wave
         breath = sin(3.2*a.time)
@@ -240,11 +241,19 @@ struct RollClock {
     private var landing: (origin:Double, speed:Double, end:Double, duration:Double)?
     private(set) var active = false
     var phase:Double { turns-floor(turns) }
+    private var began = 0.0
+    var low:Double {
+        guard active else { return 0 }
+        let left = landing.map { until+$0.duration-last } ?? 1
+        let x = min(1,max(0,min(last-began,left)/0.12))
+        return x*x*(3-2*x)
+    }
 
     mutating func push(_ delta:Double,at now:Double) {
         advance(now)
         let sign = delta > 0 ? 1.0:-1.0
         if !active {
+            began = now
             turns = 0
             rate = sign*1.35
         }
@@ -290,9 +299,10 @@ struct RollClock {
     }
 }
 
-// Rotate around the pal's own shoulder line. Its nose tips over its front
-// paws even if the pal was in profile or facing away when scrolling began.
+// The spine points slightly toward the viewer. Rolling around its length
+// keeps the screen-space motion lateral, independent of pointer heading.
 struct FloorRoll {
+    static let heading = 0.66
     let angle, tuck, drift, squash:Double
     let axis:Double
     init(_ a:Pose) {
@@ -305,12 +315,12 @@ struct FloorRoll {
             squash = 0.105*k.landing+0.026*k.fall
             return
         }
-        axis = .pi/2-atan2(a.dx,a.dy)
+        axis = -Self.heading
         let w = a.action == .scroll ? a.phase:0
         let envelope = 0.5-0.5*cos(w)
         angle = w
         tuck = 1-pow(1-envelope,3)
-        drift = 0
+        drift = -9*sin(w)
         squash = 0.035*pow(sin(w),4)+0.038*envelope
     }
 }
