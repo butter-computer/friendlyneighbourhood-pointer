@@ -34,13 +34,13 @@ func landscape(_ theme:Int) -> CGImage {
         seed = seed &* 6364136223846793005 &+ 1442695040888963407
         return Double(seed>>32)/4294967296
     }
-    let sky = [["9F9FCB","F9AC9A","FFE9AE"],["141437","473D89","D099CB"],["559DD3","9AD3E4","FCF3D1"]][theme]
-    let sea = [["FFC39C","BE8190","5A507F"],["8C6ABA","453E8F","202452"],["65C9CA","188DA5","114568"]][theme]
-    let hills = [["E19383","B56873","814F6B","503F62","2E2C4D"],["69539F","513E86","39306D","272553","181932"],["8CBFAE","539F97","3B8482","14586D","102F4B"]][theme]
+    let sky = [["9F9FCB","F9AC9A","FFE9AE"],["141437","473D89","D099CB"],["559DD3","9AD3E4","FCF3D1"],["8AC3B5","FFE2AC","FFE7A6"]][theme]
+    let sea = [["FFC39C","BE8190","5A507F"],["8C6ABA","453E8F","202452"],["65C9CA","188DA5","114568"],["C8D99D","64A79C","225451"]][theme]
+    let hills = [["E19383","B56873","814F6B","503F62","2E2C4D"],["69539F","513E86","39306D","272553","181932"],["8CBFAE","539F97","3B8482","14586D","102F4B"],["A8BB86","769977","527B62","2B594E","153933"]][theme]
     return bitmap(width,height){p in
         let c=p.c
         p.gradient(sky,(0,0),(0,567))
-        let sunX = [220.0,1214,202][theme], sunY = [176.0,152,164][theme]
+        let sunX = [220.0,1214,202,242][theme], sunY = [176.0,152,164,149][theme]
         if theme==1 {
             for _ in 0..<460 {
                 let x=rand()*1440, y=rand()*500

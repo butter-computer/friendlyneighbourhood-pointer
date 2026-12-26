@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="Docs/Media/icon.png" width="128" height="128" alt="A black kitten hugging a pointer">
+  <img src="Docs/Media/icon.png" width="128" height="128" alt="The Black Cat pal beside a pointer dot">
 </p>
 
 <h1 align="center">Friendly Neighbourhood Pointer</h1>
@@ -7,7 +7,7 @@
 <p align="center">A tiny companion for your Mac. Pick one of 14 pals and watch it run, tap, roll and carry your files.</p>
 
 <p align="center">
-  <a href="#install">Install</a> · <a href="agentinstall.md">Agent instructions</a> · <a href="https://raw.githubusercontent.com/butter-computer/friendlyneighbourhood-pointer/main/Docs/Media/friendlyneighbourhood-pointer.mp4">Download all three demos in one video</a>
+  <a href="#install">Install</a> · <a href="agentinstall.md">Agent instructions</a> · <a href="https://raw.githubusercontent.com/butter-computer/friendlyneighbourhood-pointer/main/Docs/Media/friendlyneighbourhood-pointer.mp4">Download all four demos in one video</a>
 </p>
 
 [![Black Cat runs in circles, sends hearts and drags Lookout.jpg into a folder](Docs/Media/black-cat.webp)](https://raw.githubusercontent.com/butter-computer/friendlyneighbourhood-pointer/main/Docs/Media/black-cat.mp4)
@@ -34,7 +34,7 @@ cd friendlyneighbourhood-pointer
 
 The installer builds from source, runs the checks and opens `~/Applications/Pointer Pals.app`. It signs the build locally. The app isn’t notarized and doesn’t start at login.
 
-## Meet two more pals
+## Meet three more pals
 
 [![Gastly uses its tongue to check off four pieces of camera gear](Docs/Media/gastly.webp)](https://raw.githubusercontent.com/butter-computer/friendlyneighbourhood-pointer/main/Docs/Media/gastly.mp4)
 
@@ -44,7 +44,13 @@ The installer builds from source, runs the checks and opens `~/Applications/Poin
 
 <p align="center"><strong>Puddle</strong> · Flick the pointer to sprint. Scroll up or down to roll in opposite directions.</p>
 
-The previews use the app’s animation code, scripted movements and fictional windows. Select a preview for its full 60 fps video.
+[![Eevee runs across the desktop, rolls as a trail guide scrolls down and back up, then saves a walk](Docs/Media/eevee.webp)](https://raw.githubusercontent.com/butter-computer/friendlyneighbourhood-pointer/main/Docs/Media/eevee.mp4)
+
+<p align="center"><strong>Eevee</strong> · Walk, sprint, turn and roll along with the page.</p>
+
+The camera zooms in on the action. The previews use the app’s animation code, scripted movements and fictional desktops. Select a preview for its full 60 fps video.
+
+[Compare all 14 pals side by side](https://raw.githubusercontent.com/butter-computer/friendlyneighbourhood-pointer/main/Docs/Media/movement.mp4) as they follow the same path, turn, carry a file and roll.
 
 ## Make it yours
 

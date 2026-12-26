@@ -19,7 +19,7 @@ Use [the character skill](../Skills/pointer-pal-creator/SKILL.md) and [drawing c
 
 ## Render the demos
 
-The [showcase](../Scripts/Showcase) draws the scenery, windows and pointer path locally. The clips run through the app’s own Motion, PointerTracking, PointerAnchor and Overlay code. The renderer checks that the characters sprint and make contact, and that the cat triggers hearts and picks up the file. No desktop recording is involved.
+The [showcase](../Scripts/Showcase) draws the scenery, windows and pointer path locally. The clips run through the app’s own Motion, PointerTracking, PointerAnchor and Overlay code. The renderer checks that the characters sprint and make contact, and that the cat triggers hearts and picks up the file. Eevee walks, runs and rolls in both scroll directions while the trail list moves. No desktop recording is involved.
 
 ```sh
 Scripts/showcase.sh --stills
@@ -27,7 +27,9 @@ Scripts/showcase.sh
 Scripts/readme-loops.sh
 ```
 
-Stills go under `.build/showcase`. The second command needs FFmpeg with libx264 and exports three silent clips and one combined MP4. The last command needs FFmpeg and WebP’s `img2webp` encoder. Animated previews and videos live in [Media](Media).
+Stills go under `.build/showcase`. The second command needs FFmpeg with libx264 and exports four silent clips and one combined MP4. The last command needs FFmpeg and WebP’s `img2webp` encoder. Animated previews and videos live in [Media](Media).
+
+Open `Docs/Watch.html` locally to watch the reel or jump to a specific pal. Run `Scripts/movement.sh` for the separate side-by-side motion comparison of all 14 pals.
 
 For a closer look, run `Scripts/range.sh` with FFmpeg installed. It checks eight actions in one-degree steps for clipping, detached pixels and missed contact. It also exports a drag test with two turns across the left screen margin. The images, video and log go to `Previews/Audit`.
 
@@ -43,4 +45,4 @@ npm install --prefix .build/pocket esbuild@0.28.2 three@0.188.0
 TAGALONG="$PWD/.build/pocket" bash Scripts/Pocket/build.sh
 ```
 
-[AppIcon.swift](../Sources/AppIcon.swift) contains three vector designs. Change the variant in `icon(_:)` to switch between Hug, Chase and High Five before rebuilding.
+[AppIcon.swift](../Sources/AppIcon.swift) contains three vector designs. Change the variant in `icon(_:)` to switch between Companion, Peek and Dash before rebuilding. All three draw the actual Black Cat from the app. Run `Scripts/icons.sh` for a comparison at full and small sizes.
