@@ -147,7 +147,7 @@ struct PocketRig {
             if g.wave>0 && side != (a.reach?.side ?? 1) {
                 palm += (joint+V(side*20,act == .both ? 10:-1,4)-palm)*g.wave
             }
-            if let target = a.reach, target.side == side {
+            if let target = a.typing?.pad(side) ?? a.reach, target.side == side {
                 palm = scene.reach(palm,target,hand)
                 scene.contactPad(palm,target,hand,t.padPressure,fur)
             } else if let page = carried, side == -page.side {

@@ -93,15 +93,17 @@ private final class PocketStage {
         }
         let mesh = models[id]!
         let tr = a.travel ?? .preview(a)
-        let side = a.reach?.side ?? a.carry?.side ?? 1
+        let contact = a.typing?.pad(1) ?? a.reach
+        let other = a.typing?.pad(-1)
+        let side = contact?.side ?? a.carry?.side ?? 1
         let grip = a.carry?.grip ?? (0,0)
         let floor = FloorRoll(a)
         let spin = a.action == .dizzy ? Topple(a.u).turn:0
         let axial = pow(max(0,(abs(a.dy)-0.70)/0.30),2)
         let strike = (1.2+axial*0.26)*tr.impact-1.7*tr.anticipation
         let args:[Any] = [id,a.action.rawValue,a.u,a.t,a.time,atan2(a.dx,a.dy)+spin,a.travel != nil,
-                          a.push.x,a.push.y,side,a.reach?.x ?? 0,(a.reach?.y ?? 0)+strike,
-                          a.reach?.amount ?? 0,tr.padPressure,grip.0,grip.1,a.carry?.lift ?? 0,a.delight>0.6,
+                          a.push.x,a.push.y,side,contact?.x ?? 0,(contact?.y ?? 0)+strike,
+                          contact?.amount ?? 0,tr.padPressure,other?.x ?? grip.0,other?.y ?? grip.1,other?.amount ?? a.carry?.lift ?? 0,a.delight>0.6,
                           floor.axis,floor.angle,floor.tuck,floor.drift,floor.squash,
                           tr.cycle,tr.weight,a.speed,tr.groundCycle,tr.fast,tr.crossStep,a.gaze.x,a.gaze.y]
         let parts = buffer(rig.invokeMethod("pose",withArguments:args))

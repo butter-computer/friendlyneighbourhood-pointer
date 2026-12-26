@@ -176,7 +176,7 @@ final class Motion {
         // while planting the paw. Suppress the final few points of drift
         // from a button-down, then follow intentional travel normally.
         let planting = [.left,.right,.both,.hold].contains(action)
-        if planting && (press != nil || now-pressedAt < 0.14 || dist < 0.5 && now-lastMove>0.09) {
+        if action == .scroll || planting && (press != nil || now-pressedAt < 0.14 || dist < 0.5 && now-lastMove>0.09) {
             target = angle
             steering = 0
         }

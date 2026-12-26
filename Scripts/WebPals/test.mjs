@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync, statSync } from 'node:fs'
-import { Pinwheel, tapDuration, tapFrame, reachFrame } from '../../Site/gestures.js'
+import { RollClock, Pinwheel, tapDuration, tapFrame, reachFrame } from '../../Site/gestures.js'
 import { album } from '../../Site/photos.js'
 import { Motion, loop } from '../../Site/motion.js'
 
@@ -16,7 +16,7 @@ for (const { id, paws } of pals) {
     assert.equal(contacts.length, 4)
     assert.ok(contacts.every((n) => Number.isFinite(n) && Math.abs(n) < 60))
   }
-  for (const type of ['idle', 'walk', 'run', 'grip', 'tap', 'rest']) {
+  for (const type of ['idle', 'walk', 'run', 'grip', 'tap', 'rest', 'roll']) {
     assert.ok(statSync(new URL(id + '-' + type + '.webp', assets)).size > 0)
   }
 }
@@ -41,6 +41,21 @@ for (const pattern of [[0], [0, 1, 2], [2, 1, 1, 0, 2]]) {
 }
 for (const hz of [30, 60, 90, 120, 144]) {
   const dt = 1 / hz
+  for (const dir of [-1, 1]) {
+    const roll = new RollClock()
+    for (let i = 0; i < 3 * hz; i++) {
+      const t = (i * 1000) / hz,
+        before = roll.turns
+      roll.push((dir * 1500) / hz, t)
+      if (i > hz) assert.ok((roll.turns - before) * dir * hz > 2.4)
+    }
+    const before = roll.turns
+    roll.push(-dir * 90, 3000)
+    roll.advance(3100)
+    assert.ok(roll.speed * dir < 0 && Math.abs(roll.turns - before) < 0.25)
+    roll.advance(4000)
+    assert.ok(!roll.active && roll.phase === 0)
+  }
   const wheel = new Pinwheel()
   wheel.push(false)
   for (let i = 0; i < hz; i++) wheel.step(dt)

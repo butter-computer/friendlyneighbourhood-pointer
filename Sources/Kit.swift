@@ -15,6 +15,7 @@ struct Pal {
     var actions:[Action] { power.isEmpty ? Action.allCases.filter { $0 != .special } : Action.allCases }
     func draw(_ p:Pen,_ pose:Pose) {
         guard power.isEmpty else { render(p,pose); return }
+        if pose.effects { pose.typing?.draw(p) }
         var clean = pose
         if pose.action == .special {
             clean = Pose(action:.idle,time:pose.time,t:pose.t,u:pose.u,dx:pose.dx,dy:pose.dy,speed:pose.speed,bones:pose.bones,travel:pose.travel)
@@ -75,6 +76,7 @@ struct Pose {
     var action: Action
     let time, t, u, dx, dy, speed: Double
     // Local coordinates of the actual pointer in the rendered pose.
+    var typing:TypingPaws?
     var reach:Reach?
     var plantedSide:Double?
     var carry:Carry?
@@ -353,6 +355,33 @@ private extension Pose {
                     }
                 }
             }
+        }
+    }
+}
+
+// Both paws reach the same shallow row of keycaps. The keyboard is drawn
+// behind the limbs so the pads can cover individual keys as they land.
+struct TypingPaws {
+    let left,right,amount:Double
+    func pad(_ side:Double) -> Reach {
+        let pressure = side<0 ? left:right
+        return Reach(x:side*11,y:22+9*pressure,amount:amount,facing:side)
+    }
+    func draw(_ p:Pen) {
+        p.alpha(amount) {
+            func rect(_ x:Double,_ y:Double,_ w:Double,_ h:Double,_ r:Double,_ fill:String) {
+                let box = CGRect(x:x,y:y,width:w,height:h)
+                p.c.addPath(CGPath(roundedRect:box,cornerWidth:r,cornerHeight:r,transform:nil))
+                p.c.setFillColor(p.color(fill))
+                p.c.fillPath()
+            }
+            rect(-25,27,50,12,4,"635B83")
+            rect(-25,25,50,12,4,"C2B9E8")
+            for i in -3...3 {
+                let press = i == -2 ? left:i == 2 ? right:0
+                rect(Double(i)*6.6-2.7,27+2*press,5.4,4,1.2,press>0.4 ? "FFBE57":"FFF8F0")
+            }
+            rect(-9,32.5,18,2.7,1.2,"FFF8F0")
         }
     }
 }

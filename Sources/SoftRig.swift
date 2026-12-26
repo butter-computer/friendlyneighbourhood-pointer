@@ -382,7 +382,7 @@ struct SoftRig {
                     let raised = root + V(side*(lifted ? 26:25),lifted ? 11:0,4)
                     foot += (raised-foot)*g.wave
                 }
-                if front, let target = a.reach, target.side == side {
+                if front, let target = a.typing?.pad(side) ?? a.reach, target.side == side {
                     foot = scene.reach(foot,target,paw)
                     scene.contactPad(foot,target,paw,travel.padPressure,fur)
                 } else if front, let page = carried, side == -page.side {

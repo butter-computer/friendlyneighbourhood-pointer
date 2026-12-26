@@ -57,6 +57,8 @@ The camera zooms in on the action. The previews use the app’s animation code, 
 [Watch the Black Cat gesture grid](https://raw.githubusercontent.com/butter-computer/friendlyneighbourhood-pointer/main/Docs/Media/reactions.mp4) · [Compare the reactions of all 14 pals](https://raw.githubusercontent.com/butter-computer/friendlyneighbourhood-pointer/main/Docs/Media/all-pals.mp4)
 
 - Your pal follows even small pointer movements. Move faster to quicken the walk and eventually sprint.
+- Scroll to roll forward or backward along the direction your pal faces. Keep scrolling to turn continuously, reverse to brake and roll the other way, or stop to land upright.
+- Type in a supported text field with Accessibility enabled and your pal perches on its top edge with a tiny keyboard. Move the pointer, click or scroll to bring it back immediately. It returns on its own after a short pause.
 - Click for a tap with the closer paw, right-click for a side reach or middle-click for a raised paw. Gastly uses its tongue.
 - Drag a file or text to carry a tiny page. On other drags, the pal rolls a ball of yarn between both paws. The far paw and ball slip behind the body as the pal turns. Gastly guides the ball with its tongue.
 - Change direction to turn while walking. Fast sweeps keep the pal with the pointer.
@@ -76,9 +78,11 @@ Click the **high-five cat** in the menu bar. Choose a pal, set its size from 28 
 
 The pal shrinks to 76% of its usual size over the menu bar, supported menus and the Dock. The click point stays fixed. The standard cursor returns while the picker is open. Right-click the cat icon to quit.
 
-**Optional Accessibility access** helps your pal recognize buttons that keep the arrow cursor. You can enable it for Pointer Pals in System Settings → Privacy & Security → Accessibility. Without it, clicks and common cursor shapes still trigger a reach.
+**Optional Accessibility access** lets your pal find the focused text field and recognize buttons that keep the arrow cursor. You can enable it for Pointer Pals in System Settings → Privacy & Security → Accessibility. Without it, clicks and common cursor shapes still trigger a reach.
 
-The app runs offline. It checks control roles, enabled states, actions and menu window geometry for hover detection. It listens for output volume and mute changes without recording sound. It checks app launch status and, if authorized, the busy flag on focused controls and their parents. During a drag it checks the types offered on the drag pasteboard. It doesn’t read file paths, dragged text or file contents.
+The app runs offline. The typing animation uses changes to the system key-down count and the focused field’s role and bounds. It skips fields marked secure or protected. It never reads key codes, typed characters or the contents of a field. Editors that don’t expose an editable field through macOS Accessibility may not trigger the animation.
+
+It checks control roles, enabled states, actions and menu window geometry for hover detection. It listens for output volume and mute changes without recording sound. It checks app launch status and, if authorized, the busy flag on focused controls and their parents. During a drag it checks the types offered on the drag pasteboard. It doesn’t read file paths, dragged text or file contents.
 
 ## Update or remove
 

@@ -1,5 +1,5 @@
 import { Motion, clamp, damp, loop } from './motion.js'
-import { Pinwheel, tapDuration, tapFrame, reachFrame } from './gestures.js?v=wheel1'
+import { RollClock, Pinwheel, tapDuration, tapFrame, reachFrame } from './gestures.js?v=roll3'
 
 // [first row, frame count, duration in ms, extent in model points]
 const rest = {
@@ -9,9 +9,8 @@ const rest = {
   sleep: [7, 32, 3000, 136],
   stretch: [9, 32, 1420, 136],
   love: [11, 48, 1300, 164],
-  roll: [14, 48, 580, 136],
-  gentle: [17, 32, 1300, 136],
-  dizzy: [19, 48, 1900, 164],
+  gentle: [14, 32, 1300, 136],
+  dizzy: [16, 48, 1900, 164],
 }
 const root = document.documentElement
 const time = () => performance.now()
@@ -76,7 +75,7 @@ export function playground(arena, switchPhoto) {
   function prepare(id, key) {
     const image = new Image()
     image.decoding = 'async'
-    const version = ['grip', 'rest', 'tap'].includes(key) ? '?v=wheel1' : ''
+    const version = key === 'rest' ? '?v=roll3' : ['grip', 'tap'].includes(key) ? '?v=wheel1' : ''
     image.src = `./assets/pals/${id}-${key}.webp${version}`
     return image
   }
@@ -99,7 +98,7 @@ export function playground(arena, switchPhoto) {
       })
   }
   function loadMotion() {
-    if (!reduced.matches) for (const key of ['walk', 'tap', 'grip', 'run']) load(key)
+    if (!reduced.matches) for (const key of ['walk', 'tap', 'grip', 'run', 'roll']) load(key)
   }
   // Use the visible portrait until the new pal's full sheet is decoded,
   // so a fast drop never leaves the old pal holding its file.
@@ -149,17 +148,22 @@ export function playground(arena, switchPhoto) {
     ctx.clearRect(0, 0, size, size)
     ctx.drawImage(image, frame * side, row * side, side, side, edge, edge, span, span)
   }
-  function show(kind, reverse = false) {
+  function show(kind, reverse = false, delta = 24) {
     const t = time()
     if (reduced.matches) return
-    if (kind === 'roll') wheel.push(reverse)
-    action = {
-      kind,
-      reverse,
-      start: t,
-      duration: tapDuration[kind] ?? rest[kind][2],
-      extended: reach >= 0.5,
-    }
+    if (kind === 'roll') {
+      const ongoing = action?.kind === 'roll'
+      wheel.push(reverse, ongoing ? Math.min(180, delta * 2) : 720)
+      const roll = ongoing ? action.roll : new RollClock()
+      roll.push(reverse ? -delta : delta, t)
+      action = { kind, start: t, duration: Infinity, roll }
+    } else
+      action = {
+        kind,
+        start: t,
+        duration: tapDuration[kind] ?? rest[kind][2],
+        extended: reach >= 0.5,
+      }
     lastInput = t
     trail = []
     if (tapDuration[kind]) motion.lock()
@@ -174,7 +178,10 @@ export function playground(arena, switchPhoto) {
       wheel.step(dt)
       rotor.setAttribute('transform', 'rotate(' + wheel.angle + ')')
     }
-    if (action && t - action.start >= action.duration) action = null
+    if (action?.roll) {
+      action.roll.advance(t)
+      if (!action.roll.active) action = null
+    } else if (action && t - action.start >= action.duration) action = null
     if (trail.length && t - lastInput >= 120) {
       if (!action && !down && loop(trail)) show('love')
       trail = []
@@ -211,6 +218,10 @@ export function playground(arena, switchPhoto) {
     else if (drag) {
       draw('grip', view + 13, (yarn ? 16 : 0) + Math.floor(motion.phase * 16), 144, flip)
       reaction = null
+    } else if (reaction === 'roll') {
+      const frame = Math.min(63, Math.floor(action.roll.phase * 64))
+      draw('roll', view * 2 + Math.floor(frame / 32), frame % 32, 144, flip)
+      reaction = null
     } else if (held) {
       draw('grip', view, t - down.t < 500 ? 30 : 31, 144, flip)
       reaction = null
@@ -246,7 +257,6 @@ export function playground(arena, switchPhoto) {
       if (reduced.matches) progress = 0.14
       else if (reaction === 'lie') progress = clamp((still - 9000) / duration, 0, 0.999)
       else if (reaction === 'stretch') progress = (still - 6500) / duration
-      else if (reaction === 'roll' && action.reverse !== flip) progress = 1 - u
       const frame = Math.min(frames - 1, Math.floor(progress * frames))
       draw('rest', row + Math.floor(frame / 16), frame % 16, extent, flip)
     }
@@ -462,13 +472,7 @@ export function playground(arena, switchPhoto) {
     'wheel',
     (e) => {
       if (e.ctrlKey || !e.deltaY || reduced.matches || down || e.target.closest('dialog')) return
-      const reverse = e.deltaY < 0
-      if (action?.kind !== 'roll' || action.reverse !== reverse || time() - action.start > 540) {
-        show('roll', reverse)
-      } else {
-        wheel.push(reverse, Math.min(180, Math.abs(e.deltaY) * (e.deltaMode ? 36 : 2)))
-        schedule()
-      }
+      show('roll', e.deltaY < 0, Math.abs(e.deltaY) * (e.deltaMode ? 36 : 1))
     },
     { passive: true },
   )

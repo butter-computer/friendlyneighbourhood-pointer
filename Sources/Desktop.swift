@@ -53,6 +53,13 @@ final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopove
     private var dragItem = DragItem()
     private lazy var reactions = SystemReactions()
     private let targets = TargetProbe()
+    private let typing = TypingProbe()
+    private var perch = TypingPerch()
+    private var typingBeats = KeyBeats()
+    private func endTyping() {
+        typing.cancel()
+        perch = TypingPerch()
+    }
     private var reachPhase = 0.0
     private var menuFit = MenuFit()
     private var lastPoint:CGPoint?
@@ -123,6 +130,7 @@ final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopove
             }
             return
         }
+        endTyping()
         if e.type == .scrollWheel {
             let vertical = e.scrollingDeltaY
             motion.scroll(vertical != 0 ? vertical:e.scrollingDeltaX,now,momentum:!e.momentumPhase.isEmpty)
@@ -134,7 +142,7 @@ final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopove
     }
     @objc private func sessionAway() { sessionActive = false; closePicker(); suspendPointer() }
     @objc private func sessionBack() { sessionActive = true; redraw() }
-    @objc private func suspendPointer() { tracking = PointerTracking(); menuFit = MenuFit(); ground = GroundTrack(); response = PointerResponse(); reachPhase = 0; showPointer(); panel.orderOut(nil) }
+    @objc private func suspendPointer() { endTyping(); tracking = PointerTracking(); menuFit = MenuFit(); ground = GroundTrack(); response = PointerResponse(); reachPhase = 0; showPointer(); panel.orderOut(nil) }
     private func showPointer() {
         pointer.show()
     }
@@ -152,10 +160,13 @@ final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopove
     private func tick(testTarget: Bool = false, testPoint: CGPoint? = nil) {
         guard sessionActive, !menuOpen, !picker.isShown else { return }
         let pos = testPoint ?? NSEvent.mouseLocation, t = now
+        let held = !testing && NSEvent.pressedMouseButtons&1 != 0
+        let field = testing ? nil:typing.poll(t,pos,held:held)
+        if perch.visible && (held || pos != lastPoint) { endTyping() }
         // Idle painting already runs at 30 Hz. On the intervening ticks,
         // avoid screen enumeration, cursor inspection and rig updates. Never
         // defer a new pointer sample, gesture, reach or menu transition.
-        if !testing, pos==lastPoint, t-lastPaint<0.031, reachPhase==0,
+        if !testing, field==nil, !perch.visible, pos==lastPoint, t-lastPaint<0.031, reachPhase==0,
            overlay.menuScale==1, overlay.pose.love==nil, overlay.pose.t>0.7,
            overlay.pose.action==motion.action, [.idle,.sit,.sleep,.lieDown].contains(motion.action) {
             if pointerMode != .normal { pointer.hide(now:t) }
@@ -167,11 +178,13 @@ final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopove
         guard let area = screen?.frame else { suspendPointer(); return }
         let width = (size*1.6).rounded(.up)
         let displayPoint = tracking.update(pos,t)
-        let held = !testing && NSEvent.pressedMouseButtons&1 != 0
         let hover = testing ? testTarget : targets.active(pos,now:t,screenTop:screens.first?.frame.maxY ?? 0)
         let barHeight = min(44,area.maxY-(screen?.visibleFrame.maxY ?? area.maxY))
         let onBar = pos.y >= area.maxY-max(2,barHeight)
-        let factor = menuFit.update(!testing && (onBar || targets.overMenu),t)
+        let focus = field.flatMap { info in
+            TypingPerch.destination(info.0,screens.first?.frame.maxY ?? 0,screens.map(\.visibleFrame),width/160)
+        }
+        let factor = menuFit.update(!testing && focus==nil && (onBar || targets.overMenu),t)
         let scale = width*factor/160
         if !testing {
             let event = reactions.poll(now:t)
@@ -186,20 +199,28 @@ final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopove
         let tapping = [.left,.right,.both,.hold,.drag].contains(pose.action)
         let over = tapping || hover
         let reaching = over && ![.sleep,.lieDown,.sit,.scroll,.dizzy,.gentle,.stretch,.loading,.volume].contains(pose.action)
-        if pointerMode != .normal { pointer.hide(now:t) }
+        let desk = perch.frame(t,anchor.center,focus,reduced:NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        // While the pal is away, release the actual cursor. A click, drag
+        // or scroll always owns the very next frame at the true hotspot.
+        if pointerMode != .normal && desk == nil { pointer.hide(now:t) }
         else if hidden { showPointer() }
         // Idle animation can skip a frame, but even sub-point pointer motion
         // must be reflected in the dot immediately.
         let showDot = pointerMode == .dot && hidden
         let dot = showDot ? pos:nil
         let dotChanged = dot.map { Self.localPoint($0,in:lastFrame) } != overlay.dot
-        if factor == overlay.menuScale && !dotChanged && pose.love == nil && !reaching && reachPhase == 0 && [.sleep,.sit,.lieDown,.idle].contains(pose.action) && pose.t>0.7 && t-lastPaint < 0.031 { return }
+        if desk == nil && factor == overlay.menuScale && !dotChanged && pose.love == nil && !reaching && reachPhase == 0 && [.sleep,.sit,.lieDown,.idle].contains(pose.action) && pose.t>0.7 && t-lastPaint < 0.031 { return }
         let dt = t-lastPaint
         let reach = PointerTap.advance(&reachPhase,dt:dt,action:pose.action,tapping:tapping,reaching:reaching)
         lastPaint = t
 
-        let center = anchor.center
-        if reach>0 {
+        var center = anchor.center
+        if let (point,amount) = desk {
+            reachPhase = 0
+            if let field { typingBeats = field.1 }
+            center = point
+            pose = typingBeats.pose(t,pal,amount)
+        } else if reach>0 {
             pose.reach = anchor.contact(pos,scale:scale,amount:reach)
         }
         let frame = NSRect(x:(center.x-width/2).rounded(),y:(center.y-width/2).rounded(),width:width,height:width)
@@ -209,7 +230,7 @@ final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopove
             panel.setFrame(frame,display:false); lastFrame = frame
         }
         overlay.menuScale = factor
-        overlay.tilt = anchor.tilt
+        overlay.tilt = desk == nil ? anchor.tilt:0
         overlay.pal = pal; overlay.pose = pose
         overlay.needsDisplay = true
         if !panel.isVisible { panel.orderFrontRegardless() }

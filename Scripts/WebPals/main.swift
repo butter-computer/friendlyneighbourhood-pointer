@@ -38,7 +38,7 @@ writePNG(bitmap(144*webPals.count,144) { pen in
 // Static gesture timelines match Action.duration. The browser chooses the
 // frame from elapsed time, independently of the display refresh rate.
 let reactions: [(Action, Int)] = [(.idle,3), (.sit,2), (.lieDown,2), (.sleep,2), (.stretch,2),
-                                  (.idle,3), (.scroll,3), (.gentle,2), (.dizzy,3)]
+                                  (.idle,3), (.gentle,2), (.dizzy,3)]
 var members = [[String: Any]]()
 for pal in webPals {
     let screen = CGRect(x:0,y:0,width:1000,height:1000)
@@ -119,14 +119,19 @@ for pal in webPals {
         if x < 30 { return (tap(.both,y,x),144) }
         return (tap(.hold,y,x==30 ? 3:16,extended:true),144)
     }
-    sheet(pal, "rest", 164, 16, 22) { x, y in
+    // Two rows per heading. Preserve the direction of travel across the roll.
+    sheet(pal,"roll",124,32,26) { x,y in
+        let u = Double((y%2)*32+x)/64
+        return (.sample(.scroll,u,angle:Double(y/2) * .pi/12),144)
+    }
+    sheet(pal, "rest", 164, 16, 19) { x, y in
         var start = 0
         for (i,slot) in reactions.enumerated() {
             if y < start+slot.1 {
                 let u = Double((y-start)*16+x)/Double(slot.1*16)
                 var a = Pose.sample(slot.0,u,angle:0.52)
                 if i == 5 { a.love = u }
-                return (a, i == 5 || i == 8 ? 164:136)
+                return (a, i == 5 || i == 7 ? 164:136)
             }
             start += slot.1
         }

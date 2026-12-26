@@ -13,6 +13,7 @@ case "--test":
     checkReactions()
     checkClickDirection()
     checkRolls()
+    checkTyping()
     checkStrides()
     checkSilhouetteEdges()
     checkContactArt()

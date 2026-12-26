@@ -27,3 +27,66 @@ export class Pinwheel {
     this.speed = Math.abs(next) < 2 ? 0 : next
   }
 }
+
+// Mirror RollClock in Sources/Gait.swift. Wheel packets accelerate a
+// continuous turn. After a pause a Hermite curve lands on the next full turn.
+export class RollClock {
+  turns = 0
+  speed = 0
+  boost = 0
+  active = false
+  get phase() {
+    return this.turns - Math.floor(this.turns)
+  }
+  push(delta, now) {
+    this.advance(now)
+    const direction = Math.sign(delta)
+    if (!this.active) {
+      this.turns = 0
+      this.speed = 1.35 * direction
+    }
+    if (direction !== this.direction) this.boost = 0
+    this.direction = direction
+    this.boost = Math.min(1.35, this.boost + Math.abs(delta) / 96)
+    this.last = now
+    this.until = now + 115
+    this.active = true
+    this.landing = null
+  }
+  advance(now) {
+    if (!this.active || now <= this.last) return
+    const limit = Math.min(now, this.until)
+    while (this.last < limit) {
+      const next = Math.min(limit, this.last + 1000 / 120)
+      const dt = (next - this.last) / 1000
+      const target = this.direction * (1.35 + this.boost)
+      const old = this.speed
+      this.speed += (target - old) * (1 - Math.exp(-dt / 0.039))
+      this.turns += dt * (old + this.speed) * 0.5
+      this.boost *= Math.exp(-dt / 0.115)
+      this.last = next
+    }
+    if (now < this.until) return
+    if (!this.landing) {
+      const end = this.direction > 0 ? Math.ceil(this.turns) : Math.floor(this.turns)
+      const duration = Math.min(
+        0.48,
+        (1.55 * Math.abs(end - this.turns)) / Math.max(1, Math.abs(this.speed)),
+      )
+      this.landing = { end, duration, origin: this.turns, speed: this.speed }
+    }
+    this.last = now
+    const { end, duration, origin, speed } = this.landing
+    const elapsed = (now - this.until) / 1000
+    if (elapsed >= duration) {
+      this.turns = end
+      this.speed = 0
+      this.active = false
+      return
+    }
+    const u = elapsed / duration,
+      gap = end - origin
+    this.turns = origin + gap * u * u * (3 - 2 * u) + speed * duration * u * (1 - u) * (1 - u)
+    this.speed = (6 * gap * u * (1 - u)) / duration + speed * (1 - u) * (1 - 3 * u)
+  }
+}

@@ -27,7 +27,7 @@ writePNG(bitmap(8*120, catalog.count*240) { p in
 },"motion.png")
 validate(catalog,samples:32)
 SWIFT
-swiftc Sources/{Kit,Gait,CircleLove,Motion,PointerAnchor,Renderer,Checks,SoftRig}.swift "${files[@]}" "$out/main.swift" -o "$out/check"
+swiftc Sources/{Kit,Gait,CircleLove,Motion,PointerAnchor,Renderer,Checks,Typing,SoftRig}.swift "${files[@]}" "$out/main.swift" -o "$out/check"
 if [[ "$slug" == softpocketpets ]]; then mkdir -p "$out/Resources"; cp Resources/Pocket.{js,metal} "$out/Resources/"; fi
 (cd "$out" && ./check)
 echo "$out/actions.png"

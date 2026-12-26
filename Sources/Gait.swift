@@ -231,49 +231,69 @@ struct Topple {
     }
 }
 
-// Signed wheel travel. A flick finishes on a whole turn. Reversing brakes
-// through zero angular velocity at the current pose, even during momentum.
+// Integrate wheel velocity without quantizing incoming events to whole rolls.
+// Only choose a landing after the input has gone quiet. New input takes over
+// at the current angle and velocity, including halfway through a landing.
 struct RollClock {
-    private var last = 0.0
-    private var turns = 0.0
-    private var rate = 0.0
-    private var goal = 0.0
-    private var direction = 1.0
+    private var last = 0.0, until = 0.0, turns = 0.0
+    private var rate = 0.0, direction = 1.0, boost = 0.0
+    private var landing: (origin:Double, speed:Double, end:Double, duration:Double)?
+    private(set) var active = false
     var phase:Double { turns-floor(turns) }
-    var active:Bool { turns != goal }
+
     mutating func push(_ delta:Double,at now:Double) {
         advance(now)
-        let sign = delta>0 ? 1.0:-1.0
+        let sign = delta > 0 ? 1.0:-1.0
         if !active {
             turns = 0
-            goal = sign
-            rate = sign
-        } else if direction != sign {
-            goal = sign>0 ? ceil(turns):floor(turns)
-            if abs(goal-turns)<0.16 { goal += sign }
-        } else if abs(goal-turns)<0.15 {
-            goal += sign
+            rate = sign*1.35
         }
-        last = now
+        if direction != sign { boost = 0 }
         direction = sign
+        boost = min(1.35,boost+abs(delta)/96)
+        active = true
+        landing = nil
+        last = now
+        until = now+0.115
     }
     mutating func advance(_ now:Double) {
-        guard active && now>last else { return }
-        let dt = now-last
+        guard active, now>last else { return }
+        while last<min(now,until) {
+            let dt = min(1.0/120,min(now,until)-last)
+            let speed = direction*(1.35+boost)
+            let old = rate
+            rate += (speed-rate)*(1-exp(-dt/0.039))
+            turns += dt*(old+rate)*0.5
+            boost *= exp(-dt/0.115)
+            last += dt
+        }
+        guard now>=until else { return }
+        if landing == nil {
+            let end = direction>0 ? ceil(turns):floor(turns)
+            let gap = abs(end-turns)
+            let duration = min(0.48,1.55*gap/max(1,abs(rate)))
+            landing = (turns,rate,end,duration)
+        }
+        guard let stop = landing else { return }
         last = now
-        let decay = exp(-dt/0.034)
-        let step = direction*dt+(rate-direction)*0.034*(1-decay)
-        rate = direction+(rate-direction)*decay
-        turns += step/Action.scroll.duration
-        if (goal-turns)*direction<=0 { turns = goal }
+        let elapsed = now-until
+        if elapsed>=stop.duration {
+            turns = stop.end
+            rate = 0
+            active = false
+            return
+        }
+        let u = elapsed/stop.duration
+        let gap = stop.end-stop.origin
+        turns = stop.origin+gap*u*u*(3-2*u)+stop.speed*stop.duration*u*(1-u)*(1-u)
+        rate = 6*gap*u*(1-u)/stop.duration+stop.speed*(1-u)*(1-3*u)
     }
 }
 
-// A roll about a horizontal axis oblique to the camera. The elevation changes
-// as the belly comes into view. Use the same angle and timing on the Metal rig.
+// Rotate around the pal's own shoulder line. Its nose tips over its front
+// paws even if the pal was in profile or facing away when scrolling began.
 struct FloorRoll {
     let angle, tuck, drift, squash:Double
-    static let oblique = -0.72
     let axis:Double
     init(_ a:Pose) {
         if a.action == .dizzy {
@@ -285,12 +305,12 @@ struct FloorRoll {
             squash = 0.105*k.landing+0.026*k.fall
             return
         }
-        axis = Self.oblique
+        axis = .pi/2-atan2(a.dx,a.dy)
         let w = a.action == .scroll ? a.phase:0
         let envelope = 0.5-0.5*cos(w)
-        angle = w-0.79*sin(w)
-        tuck = min(1,envelope*1.75)
-        drift = -10*sin(w)*min(1,envelope*5)
-        squash = 0.085*pow(sin(w),4)+0.055*envelope
+        angle = w
+        tuck = 1-pow(1-envelope,3)
+        drift = 0
+        squash = 0.035*pow(sin(w),4)+0.038*envelope
     }
 }

@@ -1,6 +1,6 @@
 import { icon, toy, arrow, pinwheel } from './art.js?v=wheel1'
 import { album } from './photos.js?v=wheel1'
-import { playground } from './play.js?v=wheel2'
+import { playground } from './play.js?v=roll3'
 
 const repo = 'https://github.com/butter-computer/friendlyneighbourhood-pointer'
 const prompt = `Install Friendly Neighbourhood Pointer on my Mac from ${repo}. Follow agentinstall.md, explain any permission prompts and verify that the high-five cat opens the menu bar picker.`

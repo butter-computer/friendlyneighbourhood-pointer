@@ -306,8 +306,8 @@ func checkRolls() {
             precondition(m.frame(0.003,origin,held:false).action == .idle)
             m.scroll(direction,0.01)
             let first = m.frame(0.01+0.25*Action.scroll.duration,origin,held:false)
-            precondition(first.action == .scroll && abs(first.u-(direction>0 ? 0.25:0.75))<0.00001)
-            let end = m.frame(0.01+Action.scroll.duration+0.001,origin,held:false)
+            precondition(first.action == .scroll && first.u>0 && first.u<1 && (first.u<0.5)==(direction>0))
+            let end = m.frame(0.01+0.61,origin,held:false)
             precondition(end.action == .idle)
             var prior = 0.0, total = 0.0
             for i in 0...Int(fps*3.0) {
@@ -320,7 +320,8 @@ func checkRolls() {
                 total += step
                 prior = now
             }
-            precondition(abs(total-6*direction*Double.pi)<0.0001 && m.action == .idle)
+            let rolls = total/(2*Double.pi)
+            precondition(rolls*direction>=2-0.001 && abs(rolls-rolls.rounded())<0.0001 && m.action == .idle)
             let r = Motion()
             _ = r.frame(0,origin,held:false)
             var flipped = false
@@ -346,6 +347,29 @@ func checkRolls() {
             r.scroll(-direction,2.14)
             precondition(r.frame(2.15,drag,held:true,item:.file).action == .drag)
         }
+    }
+    for degrees in stride(from:-180,through:180,by:5) {
+        let yaw = Double(degrees) * .pi/180
+        for i in 0..<60 {
+            let a = Pose.sample(.scroll,Double(i)/60,angle:yaw)
+            let roll = FloorRoll(a)
+            precondition(abs(roll.angle-a.phase)<0.00001 && roll.drift==0)
+            precondition(abs(cos(roll.axis+yaw))<0.00001)
+        }
+    }
+    for hz in [30,60,120] {
+        var slow = RollClock(), fast = RollClock()
+        var prev = 0.0
+        for i in 0..<(hz*4) {
+            let t = Double(i)/Double(hz)
+            slow.push(60/Double(hz),at:t); fast.push(1500/Double(hz),at:t)
+            if i>hz {
+                let delta = (fast.phase-prev+1).truncatingRemainder(dividingBy:1)
+                precondition(delta*Double(hz)>2.4 && delta*Double(hz)<2.71)
+            }
+            prev = fast.phase
+        }
+        precondition(slow.active && fast.active)
     }
     print("Up, down, momentum, reversal, landing and click interruption passed at 30, 60 and 120 Hz")
 }
@@ -577,4 +601,58 @@ private func checkDirectTracking() {
         }
     }
     print("Checked \(count) direct paths, including tiny moves, diagonals, stops and planted clicks")
+}
+
+func checkTyping() {
+    precondition(TypingProbe.accepts("AXTextArea",nil))
+    precondition(TypingProbe.accepts("AXTextField",true))
+    precondition(!TypingProbe.accepts("AXTextField",false))
+    precondition(!TypingProbe.accepts("AXButton",nil))
+    let screens = [CGRect(x:0,y:0,width:1440,height:876),CGRect(x:-1200,y:-350,width:1200,height:940)]
+    let field = CGRect(x:100,y:400,width:500,height:80)
+    let goal = TypingPerch.destination(field,900,screens,0.5)!
+    precondition(goal.x>field.midX && goal.x<field.maxX && goal.y==519.5)
+    for scale in [0.28,0.5,1] {
+        let other = TypingPerch.destination(CGRect(x:-180,y:300,width:180,height:120),900,screens,scale)!
+        precondition(other.x <= -53*scale && other.y <= 590-61*scale)
+    }
+    precondition(TypingPerch.destination(CGRect(x:1800,y:400,width:90,height:40),900,screens,1)==nil)
+    for hz in [30,60,120] {
+        var perch = TypingPerch()
+        let home = CGPoint(x:44,y:36)
+        var last = home
+        for i in 0..<hz {
+            let step = perch.frame(Double(i)/Double(hz),home,goal,reduced:false)!
+            precondition(step.0.x>=last.x && step.0.x<=goal.x && step.1<=1)
+            last = step.0
+        }
+        precondition(hypot(goal.x-last.x,goal.y-last.y)<0.01)
+        for i in hz..<(hz*2) {
+            _ = perch.frame(Double(i)/Double(hz),home,nil,reduced:false)
+        }
+        precondition(!perch.visible)
+        precondition(perch.frame(2,home,goal,reduced:true)?.0==goal)
+    }
+    var beats = KeyBeats()
+    beats.strike(1)
+    beats.strike(1.13)
+    for pal in catalog {
+        let first = beats.pose(1.07,pal,1), second = beats.pose(1.20,pal,1)
+        precondition(first.typing!.left>0.9 && second.typing!.right>0.9)
+        precondition(first.typing!.right==0 && second.typing!.left<0.05)
+        if pal.id=="dex-092" { precondition(first.reach!.x<0 && second.reach!.x>0) }
+        for frame in 0..<30 {
+            let sample = beats.pose(1+Double(frame)/60,pal,1)
+            _ = bitmap(160,160) { p in
+                p.group(80,80) { pal.draw(p,sample) }
+                let pixels = p.c.data!.assumingMemoryBound(to:UInt8.self)
+                for x in 0..<160 {
+                    for y in [0,159] {
+                        precondition(pixels[(y*160+x)*4+3]==0 && pixels[(x*160+y)*4+3]==0)
+                    }
+                }
+            }
+        }
+    }
+    print("Text-field placement, secondary screen, return, alternate key strokes and 420 typing frames passed")
 }
