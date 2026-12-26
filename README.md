@@ -7,7 +7,7 @@
 <p align="center">A tiny companion for your Mac. Pick one of 14 pals and watch it run, tap, roll and carry your files.</p>
 
 <p align="center">
-  <a href="#install">Install</a> · <a href="agentinstall.md">Agent instructions</a> · <a href="https://raw.githubusercontent.com/butter-computer/friendlyneighbourhood-pointer/main/Docs/Media/friendlyneighbourhood-pointer.mp4">Download all four demos in one video</a>
+  <a href="https://butter-computer.github.io/friendlyneighbourhood-pointer/">Play with Pawsy</a> · <a href="#install">Install</a> · <a href="agentinstall.md">Agent instructions</a> · <a href="https://raw.githubusercontent.com/butter-computer/friendlyneighbourhood-pointer/main/Docs/Media/friendlyneighbourhood-pointer.mp4">Download all four demos in one video</a>
 </p>
 
 [![Black Cat runs in circles, sends hearts and drags Lookout.jpg into a folder](Docs/Media/black-cat.webp)](https://raw.githubusercontent.com/butter-computer/friendlyneighbourhood-pointer/main/Docs/Media/black-cat.mp4)
