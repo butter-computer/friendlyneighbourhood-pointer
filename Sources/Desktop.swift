@@ -20,39 +20,10 @@ final class Overlay: NSView {
         let k = bounds.width/160
         p.group(bounds.midX,bounds.midY,tilt,k,k) {
             pal.draw(p,pose)
-            if clickFeedback { drawSpark(p,pose,k,reduceMotion) }
+            if clickFeedback { PointerTap.drawSpark(p,pose,k,reduceMotion) }
         }
         // Draw in view points, outside the pal’s scale, turn and banking.
         if let dot { p.dot(dot.x,dot.y,2.25,"252433","FFFFFFE6",0.9) }
-    }
-    // Use the same contact coordinates as the paw or tongue. The glint
-    // appears on the plant beat, leaving the central pointer dot clear.
-    static func drawSpark(_ p:Pen,_ pose:Pose,_ scale:Double,_ reduceMotion:Bool) {
-        guard [.left,.right,.both].contains(pose.action),
-              let reach = pose.reach, reach.amount >= 0.98 else { return }
-        let progress = (pose.t - pose.action.duration*0.21)/0.19
-        guard progress > 0, progress < 1 else { return }
-        let fade = min(1,progress*6)*min(1,(1-progress)*1.65)
-        let bloom = reduceMotion ? 0.46 : 1-pow(1-progress,3)
-        let size = min(1.28,max(0.87,0.65/max(0.01,scale)))
-        let direction = atan2(reach.y,reach.x)
-        p.group(reach.x,reach.y,direction,size,size) {
-            p.alpha(fade) {
-                let distance = 8.5+6*bloom
-                let radius = reduceMotion ? 3.6:4.3*(1-0.45*progress)
-                p.group(distance,0,-direction+0.12) {
-                    p.star(0,0,radius+1.0,"B96A17")
-                    p.star(0,0,radius,"FFD459")
-                }
-                for side in [-1.0,1.0] {
-                    p.group(0,0,side*0.88) {
-                        let ray: [Pt] = [(distance-4,0),(distance-0.5,0)]
-                        p.line(ray,"C2741C",2.65)
-                        p.line(ray,"FFDA65",1.68)
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -224,12 +195,7 @@ final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopove
         let dotChanged = dot.map { Self.localPoint($0,in:lastFrame) } != overlay.dot
         if factor == overlay.menuScale && !dotChanged && pose.love == nil && !reaching && reachPhase == 0 && [.sleep,.sit,.lieDown,.idle].contains(pose.action) && pose.t>0.7 && t-lastPaint < 0.031 { return }
         let dt = t-lastPaint
-        let rate = tapping ? 15.0:7.8
-        // Retract before the first shoulder touches down. The target is
-        // screen-fixed, while paws are already turning into the roll.
-        let retract = [.scroll,.dizzy,.gentle].contains(pose.action) ? 14.0:6.6
-        reachPhase = min(1,max(0,reachPhase + min(dt,0.05)*(reaching ? rate:-retract)))
-        let reach = reachPhase*reachPhase*(3-2*reachPhase)
+        let reach = PointerTap.advance(&reachPhase,dt:dt,action:pose.action,tapping:tapping,reaching:reaching)
         lastPaint = t
 
         let center = anchor.center

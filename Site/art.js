@@ -5,10 +5,7 @@ const shapes = {
   copy: '<rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V4a2 2 0 0 0-2-2H5a3 3 0 0 0-3 3v8a2 2 0 0 0 2 2h1"/>',
   check: '<path d="m4 13 5 5L20 6"/>',
   close: '<path d="M5 5l14 14M5 19 19 5"/>',
-  reset: '<path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/>',
   love: '<path d="M12 21C-9 7 8-2 12 7c5-9 21 0 0 14Z"/>',
-  settings:
-    '<path d="M3 7h4m6 0h8M3 17h8m6 0h4"/><circle cx="10" cy="7" r="3"/><circle cx="14" cy="17" r="3"/>',
   paw: '<g fill="currentColor" stroke="none"><ellipse cx="4" cy="10" rx="2.5" ry="3.5"/><ellipse cx="20" cy="10" rx="2.5" ry="3.5"/><ellipse cx="9" cy="5" rx="2.5" ry="3.5"/><ellipse cx="15" cy="5" rx="2.5" ry="3.5"/><path d="M5 18q7-15 14 0 2 6-7 3-9 3-7-3"/></g>',
   right: '<path d="M4 12h16m-6-6 6 6-6 6"/>',
 }
@@ -27,3 +24,29 @@ export const toy = (name) =>
   `<svg viewBox="0 0 100 100" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${art[name]}</svg>`
 export const arrow =
   '<svg aria-hidden="true" viewBox="0 0 98 67" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M93 6C76 41 38 44 37 29 36 16 65 18 47 41 36 54 22 56 6 56M15 46 5 56l13 7"/></svg>'
+
+// Folded paper blades rotate independently of the handle and enamel pin.
+const paper = [
+  ['#ff8771', '#dd5148'],
+  ['#ffcf59', '#e69736'],
+  ['#83d9cc', '#36acaa'],
+  ['#a696ed', '#7563cd'],
+]
+export const pinwheel = `<svg viewBox="0 0 96 104" aria-hidden="true">
+  <path d="M48 46v53" stroke="#b97c56" stroke-width="7" stroke-linecap="round"/>
+  <path d="M47 46v52" stroke="#f0b376" stroke-width="4" stroke-linecap="round"/>
+  <g transform="translate(48 43)">
+    <g class="rotor">${paper
+      .map(
+        ([face, fold], i) => `
+      <g transform="rotate(${90 * i})">
+        <path fill="${fold}" d="M0 0 -24 -10Q-17 -34 17 -37Z"/>
+        <path fill="${face}" d="M0 0Q-24 -11 -20 -29Q-19 -35 17 -37Z"/>
+        <path fill="none" stroke="#fff" opacity=".45" stroke-width="2.4" stroke-linecap="round" d="M-15 -27q1 -3 12 -4"/>
+      </g>`,
+      )
+      .join('')}</g>
+    <circle r="11" fill="#fff7e8" stroke="#553f52" stroke-width="2"/>
+    <path d="M-4 -2v1m8 -1v1M-3 3q3 3 6 0" fill="none" stroke="#36283b" stroke-width="2.2" stroke-linecap="round"/>
+  </g>
+</svg>`

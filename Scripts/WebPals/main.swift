@@ -7,6 +7,7 @@ func draw(_ pal: Pal, _ pen: Pen, _ pose: Pose, _ x: Int, _ y: Int, _ side: Int,
     let k = Double(side) / extent
     pen.group(Double(x) + Double(side)/2, Double(y) + Double(side)/2, 0, k, k) {
         pal.draw(pen, pose)
+        PointerTap.drawSpark(pen,pose,1,false)
     }
 }
 
@@ -24,18 +25,22 @@ func sheet(_ pal: Pal, _ suffix: String, _ side: Int, _ columns: Int, _ rows: In
     }
 }
 
-writePNG(bitmap(144*7,144*2) { pen in
-    for (i,pal) in catalog.enumerated() {
-        draw(pal,pen,.sample(.idle,0.22,angle:0.34),(i%7)*144,(i/7)*144,144,103)
+let webPals = ["soot","dex-133","dex-092","puddle"].map { id in
+    guard let pal = catalog.first(where: { $0.id == id }) else { fatalError("Missing web pal " + id) }
+    return pal
+}
+writePNG(bitmap(144*webPals.count,144) { pen in
+    for (i,pal) in webPals.enumerated() {
+        draw(pal,pen,.sample(.idle,0.22,angle:0.34),i*144,0,144,103)
     }
 },out+"/picker.png")
 
 // Static gesture timelines match Action.duration. The browser chooses the
 // frame from elapsed time, independently of the display refresh rate.
 let reactions: [(Action, Int)] = [(.idle,3), (.sit,2), (.lieDown,2), (.sleep,2), (.stretch,2),
-                                  (.idle,3), (.scroll,3), (.gentle,2), (.dizzy,3), (.both,1), (.hold,1)]
+                                  (.idle,3), (.scroll,3), (.gentle,2), (.dizzy,3)]
 var members = [[String: Any]]()
-for pal in catalog {
+for pal in webPals {
     let screen = CGRect(x:0,y:0,width:1000,height:1000)
     let point = CGPoint(x:500,y:500)
     func anchor(_ pose: Pose) -> PointerAnchor {
@@ -43,10 +48,7 @@ for pal in catalog {
     }
     func contact(_ pose: Pose) -> Reach {
         let a = anchor(pose)
-        let compact = ["biscuit","puddle","dex-025"].contains(pal.id)
-        let f = compact ? 8.0 : 13.0
-        let h = compact && pal.id != "biscuit" ? 17.0 : 27.0
-        let score = (a.x-f*pose.dx)*pose.dy - 0.30*(a.y-h-0.30*f*pose.dy)*pose.dx
+        let score = PointerTap.score(pal,pose,a.contact(point,scale:1,amount:1))
         return Reach(x:a.x,y:a.y,amount:1,facing:score < 0 ? -1:1)
     }
     func grip(_ row: Int, _ phase: Double, _ yarn: Bool) -> Pose {
@@ -78,22 +80,52 @@ for pal in catalog {
     sheet(pal, "run", 120, 32, 19) { x, y in
         return (.sample(.run,Double(x)/32,angle:Double(y) * .pi/18),152)
     }
-    sheet(pal, "grip", 124, 32, 26) { x, y in
-        let u = Double(x%16)/16
-        if y >= 13 { return (grip(y-13,u,x>=16),144) }
-        var a = Pose.sample(x<16 ? .left:.right,u,angle:Double(y) * .pi/12)
+    // Sample the live app's stroke integrator at 60 Hz. The first four
+    // frames differ when the paw is already out over a clickable control.
+    func tap(_ action:Action,_ view:Int,_ frame:Int,extended:Bool = false) -> Pose {
+        let angle = Double(view) * .pi/12
+        let dt = 1.0/60
+        var travel = Travel()
+        var phase = extended ? 1.0:0.0
+        var amount = phase
+        for i in 0...frame {
+            travel.advance(dt:dt,speed:0,turn:0,moving:false,active:action,
+                           progress:Double(i)*dt/action.duration)
+            if i>0 {
+                amount = PointerTap.advance(&phase,dt:dt,action:action,tapping:true,reaching:true)
+            }
+        }
+        var a = Pose.sample(action,Double(frame)*dt/action.duration,angle:angle)
+        a.travel = travel
         let target = contact(a)
-        a.reach = Reach(x:target.x, y:target.y, amount:min(1,min(u,1-u)*5), facing:target.side)
+        a.plantedSide = target.side
+        a.reach = Reach(x:target.x,y:target.y,amount:amount,facing:target.side)
+        return a
+    }
+    sheet(pal, "tap", 124, 32, 26) { x,y in
+        let view = y%13
+        if x < 28 {
+            return (tap(y<13 ? .left:.right,view,x%24,extended:x>=24),144)
+        }
+        // Eight neutral reach poses, split across the two banks.
+        let phase = Double(x-28+(y<13 ? 0:4))/7
+        var a = Pose.sample(.idle,0.14,angle:Double(view) * .pi/12)
+        let target = contact(a)
+        a.reach = Reach(x:target.x,y:target.y,amount:phase*phase*(3-2*phase),facing:target.side)
         return (a,144)
     }
-    sheet(pal, "rest", 164, 16, 24) { x, y in
+    sheet(pal, "grip", 124, 32, 26) { x, y in
+        if y >= 13 { return (grip(y-13,Double(x%16)/16,x>=16),144) }
+        if x < 30 { return (tap(.both,y,x),144) }
+        return (tap(.hold,y,x==30 ? 3:16,extended:true),144)
+    }
+    sheet(pal, "rest", 164, 16, 22) { x, y in
         var start = 0
         for (i,slot) in reactions.enumerated() {
             if y < start+slot.1 {
                 let u = Double((y-start)*16+x)/Double(slot.1*16)
                 var a = Pose.sample(slot.0,u,angle:0.52)
                 if i == 5 { a.love = u }
-                if y >= 22 { a.reach = contact(a) }
                 return (a, i == 5 || i == 8 ? 164:136)
             }
             start += slot.1

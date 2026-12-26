@@ -244,15 +244,61 @@ struct PointerResponse {
         if !planting { heldSide=nil }
         // Project the two shoulder lines onto the floor. Use a small
         // deadband on hover, then keep the chosen limb through release.
-        let compact = ["biscuit","puddle","dex-025"].contains(pal.id)
-        let forward = compact ? 8.0:13.0
-        let height = compact && pal.id != "biscuit" ? 17.0:27.0
-        let score = (target.x-forward*a.dx)*a.dy - 0.30*(target.y-height-0.30*forward*a.dy)*a.dx
+        let score = PointerTap.score(pal,a,target)
         if chosen == nil || abs(score)>1.1 { chosen = score<0 ? -1:1 }
         if planting && heldSide == nil { heldSide = score<0 ? -1:1 }
         anchor.paw = heldSide ?? chosen ?? 1
         a.plantedSide = anchor.paw
         a.carry?.side = anchor.paw
         return (a,anchor)
+    }
+}
+
+// Shared by the desktop overlay and the browser's animation exporter.
+enum PointerTap {
+    static func score(_ pal:Pal,_ a:Pose,_ target:Reach) -> Double {
+        let compact = ["biscuit","puddle","dex-025"].contains(pal.id)
+        let forward = compact ? 8.0:13.0
+        let height = compact && pal.id != "biscuit" ? 17.0:27.0
+        return (target.x-forward*a.dx)*a.dy - 0.30*(target.y-height-0.30*forward*a.dy)*a.dx
+    }
+
+    static func advance(_ phase:inout Double,dt:Double,action:Action,tapping:Bool,reaching:Bool) -> Double {
+        let rate = tapping ? 15.0:7.8
+        // Retract before the first shoulder touches down. The target is
+        // screen-fixed, while paws are already turning into the roll.
+        let retract = [.scroll,.dizzy,.gentle].contains(action) ? 14.0:6.6
+        phase = min(1,max(0,phase + min(dt,0.05)*(reaching ? rate:-retract)))
+        return phase*phase*(3-2*phase)
+    }
+
+    // Use the same contact coordinates as the paw or tongue. The glint
+    // appears on the plant beat, leaving the central pointer dot clear.
+    static func drawSpark(_ p:Pen,_ pose:Pose,_ scale:Double,_ reduceMotion:Bool) {
+        guard [.left,.right,.both].contains(pose.action),
+              let reach = pose.reach, reach.amount >= 0.98 else { return }
+        let progress = (pose.t - pose.action.duration*0.21)/0.19
+        guard progress > 0, progress < 1 else { return }
+        let fade = min(1,progress*6)*min(1,(1-progress)*1.65)
+        let bloom = reduceMotion ? 0.46 : 1-pow(1-progress,3)
+        let size = min(1.28,max(0.87,0.65/max(0.01,scale)))
+        let direction = atan2(reach.y,reach.x)
+        p.group(reach.x,reach.y,direction,size,size) {
+            p.alpha(fade) {
+                let distance = 8.5+6*bloom
+                let radius = reduceMotion ? 3.6:4.3*(1-0.45*progress)
+                p.group(distance,0,-direction+0.12) {
+                    p.star(0,0,radius+1.0,"B96A17")
+                    p.star(0,0,radius,"FFD459")
+                }
+                for side in [-1.0,1.0] {
+                    p.group(0,0,side*0.88) {
+                        let ray: [Pt] = [(distance-4,0),(distance-0.5,0)]
+                        p.line(ray,"C2741C",2.65)
+                        p.line(ray,"FFDA65",1.68)
+                    }
+                }
+            }
+        }
     }
 }

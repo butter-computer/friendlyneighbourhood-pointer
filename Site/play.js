@@ -1,4 +1,5 @@
 import { Motion, clamp, damp, loop } from './motion.js'
+import { Pinwheel, tapDuration, tapFrame, reachFrame } from './gestures.js?v=wheel1'
 
 // [first row, frame count, duration in ms, extent in model points]
 const rest = {
@@ -11,27 +12,22 @@ const rest = {
   roll: [14, 48, 580, 136],
   gentle: [17, 32, 1300, 136],
   dizzy: [19, 48, 1900, 164],
-  both: [22, 16, 500, 136],
-  hold: [23, 16, 1150, 136],
 }
 const root = document.documentElement
 const time = () => performance.now()
 const point = (e) => ({ x: e.clientX, y: e.clientY })
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
-const interactive = 'a,button:not(.toy),input,select,label,blockquote,dialog'
+const interactive = 'a,button:not(.toy),blockquote,dialog'
 
 export function playground(arena, switchPhoto) {
   const $ = (s) => document.querySelector(s)
   const layer = $('.overlay'),
     canvas = $('.pal'),
     ctx = canvas.getContext('2d')
-  const size = $('#size'),
-    pause = $('#pause'),
-    mode = $('#mode'),
-    sparks = $('#sparks')
+  const rotor = $('.rotor')
+  const wheel = new Pinwheel()
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-  pause.checked = reduced.matches
-  root.dataset.mode = mode.value
+  let reach = 0
   let pal,
     files,
     stamp = '',
@@ -80,7 +76,8 @@ export function playground(arena, switchPhoto) {
   function prepare(id, key) {
     const image = new Image()
     image.decoding = 'async'
-    image.src = './assets/pals/' + id + '-' + key + '.webp' + (key === 'grip' ? '?v=file' : '')
+    const version = ['grip', 'rest', 'tap'].includes(key) ? '?v=wheel1' : ''
+    image.src = `./assets/pals/${id}-${key}.webp${version}`
     return image
   }
   function load(key, prepared) {
@@ -102,34 +99,25 @@ export function playground(arena, switchPhoto) {
       })
   }
   function loadMotion() {
-    if (!pause.checked) for (const key of ['walk', 'grip', 'run']) load(key)
+    if (!reduced.matches) for (const key of ['walk', 'tap', 'grip', 'run']) load(key)
   }
   // Use the visible portrait until the new pal's full sheet is decoded,
   // so a fast drop never leaves the old pal holding its file.
   const portraits = new Image()
-  portraits.src = './assets/pals/picker.webp'
+  portraits.src = './assets/pals/picker.webp?v=wheel1'
   let pendingPhoto
   function select(member, index) {
     if (pal === member) return
     anchored = false
+    reach = 0
     pal = member
     if (portraits.naturalWidth) {
-      const cell = portraits.naturalWidth / 7
+      const cell = portraits.naturalHeight
       const span = (canvas.width * 103) / 164,
         edge = (canvas.width - span) / 2
       ctx.resetTransform()
       ctx.clearRect(0, 0, canvas.width, canvas.height)
-      ctx.drawImage(
-        portraits,
-        (index % 7) * cell,
-        Math.floor(index / 7) * cell,
-        cell,
-        cell,
-        edge,
-        edge,
-        span,
-        span,
-      )
+      ctx.drawImage(portraits, index * cell, 0, cell, cell, edge, edge, span, span)
     }
     files = {}
     action = null
@@ -163,10 +151,18 @@ export function playground(arena, switchPhoto) {
   }
   function show(kind, reverse = false) {
     const t = time()
-    action = { kind, reverse, start: t, duration: rest[kind]?.[2] ?? (kind === 'drag' ? 1150 : 400) }
+    if (reduced.matches) return
+    if (kind === 'roll') wheel.push(reverse)
+    action = {
+      kind,
+      reverse,
+      start: t,
+      duration: tapDuration[kind] ?? rest[kind][2],
+      extended: reach >= 0.5,
+    }
     lastInput = t
     trail = []
-    if (kind === 'left' || kind === 'right' || kind === 'both') motion.lock()
+    if (tapDuration[kind]) motion.lock()
     schedule()
   }
   function render(t) {
@@ -174,6 +170,10 @@ export function playground(arena, switchPhoto) {
     if (document.hidden) return
     const dt = clamp((t - last) / 1000, 0.001, 0.05)
     last = t
+    if (wheel.speed) {
+      wheel.step(dt)
+      rotor.setAttribute('transform', 'rotate(' + wheel.angle + ')')
+    }
     if (action && t - action.start >= action.duration) action = null
     if (trail.length && t - lastInput >= 120) {
       if (!action && !down && loop(trail)) show('love')
@@ -183,36 +183,42 @@ export function playground(arena, switchPhoto) {
       dy = target.y - previous.y
     previous = target
     const dist = Math.hypot(dx, dy)
-    const drag = down?.drag || action?.kind === 'drag'
+    const drag = down?.drag
     const yarn = drag && (!down?.toy || down.toy.dataset.toy === 'yarn')
-    if (drag && down?.toy) down.toy.classList.toggle('carrying', !pause.checked && !!files.grip)
+    if (drag && down?.toy) down.toy.classList.toggle('carrying', !reduced.matches && !!files.grip)
     const held = down && !drag && t - down.t > 350
     const still = t - lastInput
-    const compact = pal.id === 'puddle' || pal.id === 'biscuit'
+    const compact = pal.id === 'puddle'
     const lock = !!((down && !drag) || (action && !drag))
-    const base = Number(size.value) / 100
-    const home = target.x < 64 * base ? -0.52 : 0.52
+    // Let a hover finish the current turn without steering back to rest
+    // under a paw that is still planted on a control.
+    const home = hovering || reach > 0 ? motion.heading : target.x < 64 ? -0.52 : 0.52
     motion.step(dt, dx, dy, home, lock, compact)
     const flip = motion.mirror
     const fraction = motion.angle
     const view = Math.round(fraction * 12)
-    const walking = motion.walking && !pause.checked
+    const walking = motion.walking && !reduced.matches
     const u = action ? clamp((t - action.start) / action.duration, 0, 0.999) : 0
     let reaction = action?.kind
-    if (pause.checked) reaction = 'idle'
+    const tapping = !!tapDuration[reaction]
+    // On the desktop a hover reaches gently. A press uses the faster
+    // 15/s extension and stays planted through the impact and recovery.
+    if (reduced.matches) reach = 0
+    else if (drag || held) reach = 1
+    else if (tapping) reach = action.extended ? 1 : clamp((t - action.start) * 0.015, 0, 1)
+    else reach = clamp(reach + dt * (hovering && !action ? 7.8 : action ? -14 : -6.6), 0, 1)
+    if (reduced.matches) reaction = 'idle'
     else if (drag) {
-      const phase = down ? motion.phase : ((t - action.start) / 720) % 1
-      draw('grip', view + 13, (yarn ? 16 : 0) + Math.floor(phase * 16), 144, flip)
+      draw('grip', view + 13, (yarn ? 16 : 0) + Math.floor(motion.phase * 16), 144, flip)
       reaction = null
-    } else if (
-      held ||
-      reaction === 'left' ||
-      reaction === 'right' ||
-      (hovering && !action && !walking)
-    ) {
-      const tap = held || !action ? 6 : Math.floor(u * 16)
-      draw('grip', view, (reaction === 'right' ? 16 : 0) + tap, 144, flip)
+    } else if (held) {
+      draw('grip', view, t - down.t < 500 ? 30 : 31, 144, flip)
       reaction = null
+    } else if (tapping) {
+      draw(...tapFrame(reaction, t - action.start, view, action.extended), 144, flip)
+      reaction = null
+    } else if (!action && !walking && reach > 0) {
+      draw(...reachFrame(view, reach), 144, flip)
     } else if (!action) {
       if (walking) {
         const run = motion.blend >= 0.5 && files.run
@@ -232,15 +238,15 @@ export function playground(arena, switchPhoto) {
       else reaction = 'idle'
     }
     if (reaction === 'idle' && !active && files.idle) {
-      const i = pause.checked ? 3 : Math.floor(((t % 3000) * 16) / 3000)
+      const i = reduced.matches ? 3 : Math.floor(((t % 3000) * 16) / 3000)
       draw('idle', Math.floor(i / 4), i % 4, 114, false)
     } else if (reaction) {
       const [row, frames, duration, extent] = rest[reaction]
       let progress = action ? u : (t % duration) / duration
-      if (pause.checked) progress = 0.14
+      if (reduced.matches) progress = 0.14
       else if (reaction === 'lie') progress = clamp((still - 9000) / duration, 0, 0.999)
       else if (reaction === 'stretch') progress = (still - 6500) / duration
-      else if (reaction === 'roll' && action.reverse) progress = 1 - u
+      else if (reaction === 'roll' && action.reverse !== flip) progress = 1 - u
       const frame = Math.min(frames - 1, Math.floor(progress * frames))
       draw('rest', row + Math.floor(frame / 16), frame % 16, extent, flip)
     }
@@ -249,9 +255,9 @@ export function playground(arena, switchPhoto) {
     // point. A turn can spend only part of the actual pointer displacement
     // on moving the torso, so coming to rest never produces a sideways slide.
     const goal = active ? (hovering ? 0.76 : 1) : narrow ? 1.24 : Math.min(2.1, w / 520)
-    fit = pause.checked || !anchored ? goal : damp(fit, goal, goal < fit ? 21 : 14, dt)
+    fit = reduced.matches || !anchored ? goal : damp(fit, goal, goal < fit ? 21 : 14, dt)
     if (Math.abs(fit - goal) < 0.002) fit = goal
-    const scale = base * fit
+    const scale = fit
     const joint = yarn ? 2 : 0
     const sample = clamp(fraction * 12, 0, 12)
     const a = pal.paws[Math.floor(sample)],
@@ -283,8 +289,10 @@ export function playground(arena, switchPhoto) {
     const cy = active ? target.y - scale * (offsetY * c + offsetX * s) : center.y
     const half = canvas.width / 2
     canvas.style.transform = `translate3d(${cx - half}px,${cy - half}px,0) rotate(${angleOffset}rad) scale(${(164 * scale) / canvas.width})`
-    if (!pause.checked) {
+    if (!reduced.matches) {
       const hot =
+        wheel.speed ||
+        (reach > 0 && reach < 1) ||
         action ||
         walking ||
         (active && still > 6500 && still < 7920) ||
@@ -298,7 +306,7 @@ export function playground(arena, switchPhoto) {
   }
   // A short, bounded stroke history is sufficient for shakes and loops.
   function record(p, t) {
-    if (down || t < nextShake || pause.checked) return
+    if (down || t < nextShake || reduced.matches) return
     if (trail.length && distance(trail.at(-1), p) < 2.25) return
     trail.push({ ...p, t })
     while (trail.length > 180 || t - trail[0].t > 2200) trail.shift()
@@ -367,7 +375,7 @@ export function playground(arena, switchPhoto) {
         toy.classList.add('held')
         // While decoding the sheet or with motion paused, move the print
         // itself. Otherwise the pal's native grip replaces it in render().
-        if (pause.checked || !files.grip)
+        if (reduced.matches || !files.grip)
           toy.style.transform = `translate3d(${e.pageX - down.originX}px,${e.pageY - down.originY}px,0)`
       }
     } else if (!down) {
@@ -388,6 +396,7 @@ export function playground(arena, switchPhoto) {
   function leave() {
     if (down) return
     load('idle')
+    reach = 0
     active = hovering = anchored = false
     action = null
     trail = []
@@ -437,23 +446,6 @@ export function playground(arena, switchPhoto) {
     }
     track(pt, !!control)
     show(['left', 'both', 'right'][e.button])
-    if (sparks.checked && !pause.checked) {
-      const hit = document.createElement('i')
-      hit.className = 'hit'
-      hit.style.left = pt.x + 'px'
-      hit.style.top = pt.y + 'px'
-      layer.append(hit)
-      setTimeout(() => hit.remove(), 390)
-    }
-  }
-  function reset() {
-    for (const toy of arena.querySelectorAll('.toy')) {
-      toy.removeAttribute('style')
-      toy.classList.remove('held', 'carrying')
-    }
-    down = action = null
-    trail = []
-    schedule()
   }
   document.addEventListener('pointermove', move, { passive: true })
   document.addEventListener('pointerdown', press, { passive: true })
@@ -469,15 +461,14 @@ export function playground(arena, switchPhoto) {
   document.addEventListener(
     'wheel',
     (e) => {
-      if (
-        !e.ctrlKey &&
-        e.deltaY &&
-        !pause.checked &&
-        !down &&
-        !e.target.closest('dialog') &&
-        (action?.kind !== 'roll' || action.reverse !== e.deltaY < 0 || time() - action.start > 540)
-      )
-        show('roll', e.deltaY < 0)
+      if (e.ctrlKey || !e.deltaY || reduced.matches || down || e.target.closest('dialog')) return
+      const reverse = e.deltaY < 0
+      if (action?.kind !== 'roll' || action.reverse !== reverse || time() - action.start > 540) {
+        show('roll', reverse)
+      } else {
+        wheel.push(reverse, Math.min(180, Math.abs(e.deltaY) * (e.deltaMode ? 36 : 2)))
+        schedule()
+      }
     },
     { passive: true },
   )
@@ -502,15 +493,17 @@ export function playground(arena, switchPhoto) {
       show(e.key === 'h' ? 'love' : e.key === 'r' ? 'roll' : 'left')
     } else if (e.key === 'Escape') leave()
   })
-  size.oninput = () => schedule()
-  mode.onchange = () => (root.dataset.mode = mode.value)
-  pause.onchange = () => {
+  $('.scroll').addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    e.preventDefault()
+    show('roll', e.key === 'ArrowUp')
+  })
+  reduced.onchange = () => {
+    wheel.speed = 0
+    action = null
+    trail = []
     loadMotion()
     schedule()
-  }
-  reduced.onchange = () => {
-    pause.checked = reduced.matches
-    pause.onchange()
   }
   // A modal lives in the browser's top layer. Move only the click-through
   // canvas into it, never the active form elements or the toy layer.
@@ -553,5 +546,5 @@ export function playground(arena, switchPhoto) {
   window.addEventListener('resize', resize)
   new ResizeObserver(resize).observe(arena)
   resize()
-  return { show, select, reset }
+  return { show, select }
 }

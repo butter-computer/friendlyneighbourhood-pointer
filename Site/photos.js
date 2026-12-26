@@ -1,12 +1,10 @@
-// A single rotating queue ensures that the active pal and the three prints
-// are always different, even if the same slot is dragged repeatedly.
+// Every pal is either at the pointer or in exactly one print.
 export function album(ids) {
-  let [current, ...queue] = ids
-  const photos = queue.splice(0, 3)
+  let [current, ...photos] = ids
   function pick(slot) {
-    queue.push(current)
+    const previous = current
     current = photos[slot]
-    photos[slot] = queue.shift()
+    photos[slot] = previous
     return current
   }
   return {

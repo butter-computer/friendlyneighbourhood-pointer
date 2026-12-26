@@ -1,17 +1,16 @@
-import { icon, toy, arrow } from './art.js?v=photos2'
-import { album } from './photos.js'
-import { playground } from './play.js?v=photos2'
+import { icon, toy, arrow, pinwheel } from './art.js?v=wheel1'
+import { album } from './photos.js?v=wheel1'
+import { playground } from './play.js?v=wheel2'
 
 const repo = 'https://github.com/butter-computer/friendlyneighbourhood-pointer'
 const prompt = `Install Friendly Neighbourhood Pointer on my Mac from ${repo}. Follow agentinstall.md, explain any permission prompts and verify that the high-five cat opens the menu bar picker.`
 const toys = ['yarn', 'folder']
-const list = await fetch('./assets/pals/pals.json?v=photos2').then((r) => r.json())
-const featured = ['soot', 'dex-133', 'dex-025', 'bunny-2', 'dex-092', 'puddle']
-const deck = album([...featured, ...list.map((p) => p.id).filter((id) => !featured.includes(id))])
+const list = await fetch('./assets/pals/pals.json?v=wheel1').then((r) => r.json())
+const deck = album(list.map((pal) => pal.id))
 const find = (id) => list.find((p) => p.id === id)
 const thumb = (id) => {
   const i = list.indexOf(find(id))
-  return `<span aria-hidden="true" class="thumb" style="background-position:${((i % 7) / 6) * 100}% ${i >= 7 ? 100 : 0}%"></span>`
+  return `<span aria-hidden="true" class="thumb" style="background-position:${(i / (list.length - 1)) * 100}% 0%"></span>`
 }
 const copies = `<button class="copy" data-copy>${icon('copy')}Copy install prompt</button>`
 const close = `<button aria-label="Close" class="close">${icon('close')}</button>`
@@ -21,15 +20,12 @@ const photoSlots = deck.photos
 document.body.innerHTML = `
 <header>
   <div class="brand"><img src="assets/icon.png" width="50" height="50" draggable="false" alt="">Pawsy</div>
-  <div class="tools">
-    <button data-open="settings" aria-label="Preview settings">${icon('settings')}</button>
-    <a class="git" href="${repo}" target="_blank" rel="noopener" aria-label="GitHub">${icon('github')}</a>
-  </div>
+  <a class="git" href="${repo}" target="_blank" rel="noopener" aria-label="GitHub">${icon('github')}</a>
 </header>
 <main>
   <section class="intro">
     <h1>A little pal<br>for your <em>cursor.</em></h1>
-    <p>Choose from 14 tiny companions that follow your mouse, tap when you click, and nap when you stop.</p>
+    <p>Try four tiny companions that follow your mouse, tap when you click, and nap when you stop.</p>
     <div class="install"><button class="primary" data-open="install">${icon('paw')} Install for Mac ${icon('right')}</button>
       <span>Free · macOS 14+</span>
     </div>
@@ -40,9 +36,7 @@ document.body.innerHTML = `
     <span class="cue swap" aria-hidden="true">Drag to switch${arrow}</span>
     <button class="cue scroll" data-gesture="roll" aria-label="Scroll to roll">
       <span>Scroll to roll</span>
-      <svg viewBox="0 0 60 52" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.3">
-        <rect x="18" y="7" width="24" height="38" rx="12"/><path d="M30 14v7M7 35Q4 25 7 14l-5 6m5-6 4 7M53 16q3 11 0 22l-4-7m4 7 5-6"/>
-      </svg>
+      ${pinwheel}
     </button>
   </div>
   <div class="overlay" aria-hidden="true"><canvas class="pal" width="256" height="256"></canvas></div>
@@ -58,13 +52,6 @@ document.body.innerHTML = `
   <p class="fine">Requires macOS 14+, Metal, and Xcode or Command Line Tools with the macOS 26 SDK or newer. Built locally, signed on your Mac, and not notarized. Accessibility access is optional.</p>
   <a class="manual" href="${repo}#install" target="_blank" rel="noopener">Install manually on GitHub ${icon('arrow')}</a>
 </dialog>
-<dialog id="settings" aria-labelledby="settingsTitle">${close}<h2 id="settingsTitle">Preview settings</h2>
-<label>Pal size <input id="size" type="range" min="28" max="100" value="100"></label>
-<label>Pointer <select id="mode"><option value="dot">Dot</option><option value="normal">Normal</option><option value="off">Pal only</option></select></label>
-<label>Click feedback <input type="checkbox" checked id="sparks"></label>
-<label>Pause animations <input type="checkbox" id="pause"></label>
-<button class="reset" id="reset">${icon('reset')} Reset toys</button>
-<p class="fine">These settings only change the browser preview.</p></dialog>
 <span class="sr" aria-live="polite" id="notice"></span>`
 
 const $ = (s) => document.querySelector(s)
@@ -105,7 +92,6 @@ document.addEventListener('click', async (e) => {
   // (keyboard or assistive technology) needs a second entry point.
   if (button.dataset.photo && e.detail === 0) switchPhoto(button)
   if (gesture) play.show(gesture)
-  if (button.id === 'reset') play.reset()
   if (button.hasAttribute('data-copy')) {
     try {
       await navigator.clipboard.writeText(prompt)
