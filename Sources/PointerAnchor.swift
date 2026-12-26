@@ -3,7 +3,8 @@ import AppKit
 // Positions are in drawing units, with y pointing down. The contact point is
 // determined by the display, anatomy and locomotion, never by a hover or tap.
 struct PointerAnchor {
-    let center,tracked:CGPoint
+    var center:CGPoint
+    let tracked:CGPoint
     let x,y,tilt,restAngle:Double
     var paw:Double
     init(_ point:CGPoint,_ screen:CGRect,_ scale:Double,pal:Pal,movement:Double = 0,pose:Pose? = nil,balanced:Bool = false) {
@@ -196,7 +197,7 @@ struct MenuFit {
 }
 
 // Desktop gesture state. Use the real pointer for clicks and drag thresholds,
-// even while a pal is standing still or recovering from a long flick.
+// even while a pal is looking around or turning on the spot.
 struct PointerResponse {
     private var last = 0.0
     private var pivot:CGPoint?
@@ -208,10 +209,28 @@ struct PointerResponse {
     private var chosen:Double?
     private var heldSide:Double?
     private var lastPress = -1
-    private var recent:[(Double,CGPoint)] = []
-    private var watch:CGPoint?
-    private var watchStart = 0.0, bearing = 0.0, cooldown = 0.0
-    private(set) var detached = false
+    private var previousCenter:CGPoint?
+    private var turn:Turn?
+    private var planted:CGPoint?
+    private var boundary:(point:CGPoint,angle:Double)?
+
+    private struct Turn {
+        let origin:CGPoint
+        let heading, arc, start:Double
+        var progress = 0.0
+        var fraction:Double { progress*progress*(3-2*progress) }
+        var yaw:Double { heading+arc*fraction }
+        var remaining:Double { arc*(1-fraction) }
+        var release:Double { max(0,2*fraction-1) }
+
+        mutating func advance(_ point:CGPoint,_ time:Double,_ scale:Double) {
+            // A slow pivot takes a fraction of a second. A rapid sweep
+            // finishes it over a short distance to keep up with the dot.
+            let travel=hypot(point.x-origin.x,point.y-origin.y)
+            let byDistance=(travel/scale-16)/30
+            progress=min(1,max(progress,(time-start)/0.20,byDistance))
+        }
+    }
 
     mutating func frame(_ motion:Motion,_ t:Double,_ point:CGPoint,_ shown:CGPoint,_ screen:CGRect,
                         _ pal:Pal,_ scale:Double,_ movement:Double,held:Bool,focus:Bool,
@@ -231,32 +250,47 @@ struct PointerResponse {
             heldSide=nil
         }
         let free = [.walk,.run,.idle].contains(action)
-        let movable = !held && free && !menu && !reduce && item == nil
-        if !movable { recent.removeAll(keepingCapacity:true) }
-        if held || clicking || action == .scroll || item != nil || reduce || menu {
-            watch = nil
-        }
-        if movable && watch == nil && t>cooldown {
-            recent.removeAll { t-$0.0>0.16 }
-            if let start = recent.first, let previous {
-                let dx = point.x-start.1.x, dy = start.1.y-point.y
-                // A fast crossing, not ordinary running or a tight circle.
-                if hypot(dx,dy)>355 && step>dt*1300 {
-                    watch=previous
-                    watchStart=t
-                    bearing=atan2(0.72*dx,dy)
-                    cooldown=t+4
-                    recent.removeAll(keepingCapacity:true)
-                }
-            }
-            recent.append((t,point))
-        }
         let radius = 16*scale
         let home = pivot ?? lastPoint
         var local = SIMD2<Double>(point.x-home.x,point.y-home.y)
-        let resting = (free || clicking) && t>=movingUntil && watch == nil
-        let looking = resting && hypot(local.x,local.y)<=radius && item == nil
-        if looking {
+        let distance = hypot(local.x,local.y)
+        let heading = motion.heading
+        let dx = 0.72*local.x, dy = -local.y
+        let reversing = dx*sin(heading)+dy*cos(heading) < -0.55*hypot(dx,dy)
+        let canTurn = free && !held && !menu && !reduce && item == nil && pal.id != "dex-092"
+        if !canTurn {
+            if clicking && (planted != nil || boundary != nil) && step<=radius {
+                planted=previousCenter
+                movingUntil=t
+            } else {
+                planted=nil
+                boundary=nil
+            }
+            turn=nil
+        }
+        // A reversal may start during the last stride. Give the neck the
+        // same room it gets at rest, without waiting for the walk to expire.
+        if canTurn && reversing && turn == nil {
+            if planted == nil { planted=previousCenter; boundary=nil }
+            movingUntil=t
+            if distance>radius {
+                let delta = atan2(dx,dy)-heading
+                var arc = atan2(sin(delta),cos(delta))
+                // Prefer a front view for a near-exact sideways about-face.
+                if abs(arc)>2.94 && sin(heading)*arc>0 {
+                    arc -= 2*Double.pi*(arc>0 ? 1:-1)
+                }
+                turn=Turn(origin:home,heading:heading,arc:arc,start:t-dt)
+            }
+        }
+        let looking = (free || clicking) && t>=movingUntil && distance<=radius && item == nil && turn == nil
+        if turn != nil {
+            turn?.advance(point,t,scale)
+            pivot=point
+            local = .zero
+            offset = .zero
+            movingUntil=t+0.115
+        } else if looking {
             pivot=home
             offset = -local
         } else {
@@ -265,42 +299,51 @@ struct PointerResponse {
             local = .zero
             offset *= exp(-dt*(held ? 44:26))
         }
+        let yaw = turn?.yaw ?? (looking && planted != nil && reversing ? heading:nil)
         let rest = PointerAnchor(shown,screen,scale,pal:pal).restAngle
-        var a = motion.frame(t,point,held:held,restAngle:rest,focus:focus,item:item,scale:scale,looking:looking)
-        detached = false
-        if let stop = watch {
-            let elapsed = t-watchStart
-            let away = elapsed-0.43
-            if away<Action.dizzy.duration {
-                detached = true
-                let x=point.x-stop.x, y=stop.y-point.y
-                if hypot(x,y)>8 {
-                    let angle=atan2(0.72*x,y)
-                    let arc=atan2(sin(angle-bearing),cos(angle-bearing))
-                    bearing += arc*(1-exp(-dt*10))
-                }
-                let u=max(0,away/Action.dizzy.duration)
-                let back=max(0,min(1,(u-0.77)/0.23))
-                let amount=back*back*(3-2*back)
-                let at=CGPoint(x:stop.x+x*amount,y:stop.y-y*amount)
-                let turn = 0.76*bearing
-                let delta = atan2(a.dx,a.dy)-turn
-                let yaw = turn+amount*atan2(sin(delta),cos(delta))
-                a=Pose(action:away<0 ? .idle:.dizzy,time:t,t:max(0,away),u:u,dx:sin(yaw),dy:cos(yaw),speed:0)
-                if away<0 { a.gaze=SIMD2(bearing-yaw,0.12*cos(bearing)) }
-                pivot=point; offset = .zero; gaze = .zero
-                return (a,PointerAnchor(at,screen,scale,pal:pal,pose:a,balanced:true))
-            }
-            watch=nil
-        }
+        var a = motion.frame(t,point,held:held,restAngle:rest,focus:focus,item:item,scale:scale,looking:looking,turn:yaw)
+        if ![.walk,.run,.idle].contains(a.action) && !clicking { turn=nil; planted=nil; boundary=nil }
+        if let turn, turn.release<0.001 { a.action = .idle }
         // Keep a small exploration inside the neck's range. Fade the
         // gaze into a normal turn as continuous travel resumes.
-        let eye = SIMD2<Double>(0.91*local.x/radius,-0.31*local.y/radius)
+        let lead=max(-0.86,min(0.86,(turn?.remaining ?? 0)*0.75))
+        let eye = SIMD2<Double>(lead+0.91*local.x/radius,-0.31*local.y/radius)
         gaze += (eye-gaze)*(1-exp(-dt*16))
+        if let swing=turn {
+            // Let the spine catch up to the head without an overshoot.
+            let remaining=abs(swing.remaining)
+            gaze.x=max(-remaining,min(remaining,gaze.x))
+        }
         a.gaze = gaze
         let at = looking ? home:CGPoint(x:shown.x+offset.x,y:shown.y+offset.y)
         if let locked=heldSide { a.carry?.side=locked }
         var anchor = PointerAnchor(at,screen,scale,pal:pal,movement:looking ? 0:movement,pose:a,balanced:true)
+        if let start=planted {
+            if let swing=turn {
+                // The natural anchor orbits a paw as the heading changes.
+                // Plant the body instead until the new paw is in front.
+                let angle=swing.heading+swing.arc, release=swing.release
+                let end=PointerAnchor(at,screen,scale,pal:pal,movement:movement,
+                                      pose:.sample(.idle,angle:angle),balanced:true)
+                anchor.center=CGPoint(x:start.x+release*(end.center.x-start.x),
+                                      y:start.y+release*(end.center.y-start.y))
+                boundary=(start,angle)
+                if swing.progress>=1 { turn=nil; planted=nil }
+            } else if looking {
+                anchor.center=start
+            } else { planted=nil }
+        }
+        // A short stroke may end between the old and new paws. Spend the
+        // remaining offset on forward travel rather than sliding backwards.
+        if let edge=boundary {
+            let x=anchor.center.x-edge.point.x, y=anchor.center.y-edge.point.y
+            let back=x*sin(edge.angle)-y*cos(edge.angle)
+            if back<0 && back > -2*radius {
+                anchor.center.x -= back*sin(edge.angle)
+                anchor.center.y += back*cos(edge.angle)
+            } else if turn==nil { boundary=nil }
+        }
+        previousCenter=anchor.center
         let target=anchor.contact(point,scale:scale,amount:1)
         let planting = [Action.left,.right,.both,.hold,.drag,.release].contains(a.action) || a.carry != nil
         if !planting { heldSide=nil }

@@ -56,17 +56,6 @@ final class Overlay: NSView {
     }
 }
 
-// While the pal watches from a distance, the dot has its own window so
-// the animated overlay can remain small and the pointer stays accurate.
-private final class DetachedDot:NSView {
-    var centerPoint = CGPoint.zero
-    override func draw(_ rect:NSRect) {
-        guard let c=NSGraphicsContext.current?.cgContext else { return }
-        c.clear(bounds)
-        Pen(c).dot(centerPoint.x,centerPoint.y,2.25,"252433","FFFFFFE6",0.9)
-    }
-}
-
 final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopoverDelegate {
     private let testing = CommandLine.arguments.contains("--check-app")
     private lazy var defaults: UserDefaults = {
@@ -90,25 +79,6 @@ final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopove
     private var tracking = PointerTracking()
     private var ground = GroundTrack()
     private var response = PointerResponse()
-    private var marker:NSPanel?
-    private func moveMarker(_ at:CGPoint?) {
-        guard let at else { if marker?.isVisible == true { marker?.orderOut(nil) }; return }
-        let r=NSRect(x:floor(at.x)-6,y:floor(at.y)-6,width:12,height:12)
-        if marker == nil {
-            let win=NSPanel(contentRect:r,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
-            win.isOpaque=false; win.backgroundColor = .clear; win.hasShadow=false
-            win.ignoresMouseEvents=true; win.hidesOnDeactivate=false
-            win.collectionBehavior=panel.collectionBehavior
-            win.level=panel.level
-            win.contentView=DetachedDot(frame:NSRect(origin:.zero,size:r.size))
-            marker=win
-        }
-        guard let marker,let view=marker.contentView as? DetachedDot else { return }
-        marker.setFrame(r,display:false)
-        view.centerPoint=CGPoint(x:at.x-r.minX,y:at.y-r.minY)
-        view.needsDisplay=true
-        if !marker.isVisible { marker.orderFrontRegardless() }
-    }
     private var dragItem = DragItem()
     private lazy var reactions = SystemReactions()
     private let targets = TargetProbe()
@@ -192,7 +162,7 @@ final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopove
     }
     @objc private func sessionAway() { sessionActive = false; closePicker(); suspendPointer() }
     @objc private func sessionBack() { sessionActive = true; redraw() }
-    @objc private func suspendPointer() { tracking = PointerTracking(); menuFit = MenuFit(); ground = GroundTrack(); response = PointerResponse(); moveMarker(nil); reachPhase = 0; showPointer(); panel.orderOut(nil) }
+    @objc private func suspendPointer() { tracking = PointerTracking(); menuFit = MenuFit(); ground = GroundTrack(); response = PointerResponse(); reachPhase = 0; showPointer(); panel.orderOut(nil) }
     private func showPointer() {
         pointer.show()
     }
@@ -229,18 +199,16 @@ final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopove
                                     menu:onBar || targets.overMenu,reduce:NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
         var pose = sample.0
         let anchor = sample.1
-        if response.detached { reachPhase=0 }
         ground.apply(&pose,anchor,scale:scale,pal:pal)
         let tapping = [.left,.right,.both,.hold,.drag].contains(pose.action)
         let over = tapping || hover
-        let reaching = !response.detached && over && ![.sleep,.lieDown,.sit,.scroll,.dizzy,.gentle,.stretch,.loading,.volume].contains(pose.action)
-        if pointerMode != .normal && !(response.detached && pointerMode == .disabled) { pointer.hide(now:t) }
+        let reaching = over && ![.sleep,.lieDown,.sit,.scroll,.dizzy,.gentle,.stretch,.loading,.volume].contains(pose.action)
+        if pointerMode != .normal { pointer.hide(now:t) }
         else if hidden { showPointer() }
         // Idle animation can skip a frame, but even sub-point pointer motion
         // must be reflected in the dot immediately.
         let showDot = pointerMode == .dot && hidden
-        moveMarker(showDot && response.detached ? pos:nil)
-        let dot = showDot && !response.detached ? pos:nil
+        let dot = showDot ? pos:nil
         let dotChanged = dot.map { Self.localPoint($0,in:lastFrame) } != overlay.dot
         if factor == overlay.menuScale && !dotChanged && pose.love == nil && !reaching && reachPhase == 0 && [.sleep,.sit,.lieDown,.idle].contains(pose.action) && pose.t>0.7 && t-lastPaint < 0.031 { return }
         let dt = t-lastPaint

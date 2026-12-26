@@ -491,7 +491,7 @@ private func checkPointerResponse() {
                 let down = i==20 || i==69
                 if down { m.down(0,pos,t) }
                 let (a,anchor)=response.frame(m,t,pos,pos,screen,pal,scale,0,held:down,focus:false)
-                precondition(a.action != .walk && a.action != .run && !response.detached)
+                precondition(a.action != .walk && a.action != .run)
                 precondition(hypot(initial.x-anchor.center.x,initial.y-anchor.center.y)<1.5*scale)
                 if down {
                     precondition(a.gaze.x*side>0.6)
@@ -501,28 +501,53 @@ private func checkPointerResponse() {
         }
     }
     for fps in [30,60,120] {
-        for mode in 0...4 {
-            let m=Motion()
-            let pal=catalog[5]
-            var response=PointerResponse(), paused=false, fell=false
-            for i in 0...3*fps {
-                let t=Double(i)/Double(fps)
-                let x=min(730,max(0,t-0.2)*4800)
-                let pos=CGPoint(x:home.x+x,y:home.y)
-                if mode==1 && i==fps/2 {m.down(0,pos,t)}
-                if mode==2 && i==1 {m.down(0,pos,t)}
-                let (a,anchor)=response.frame(m,t,pos,pos,screen,pal,1,0,held:mode==2,focus:false,
-                                             menu:mode==3,reduce:mode==4)
-                if response.detached {
-                    precondition(mode==0 || mode==1)
-                    if a.action == .idle && pos.x-anchor.center.x>190 {paused=true}
-                    if a.action == .dizzy {fell=true}
+        for pal in catalog {
+            for mode in 0...4 {
+                let m=Motion()
+                var response=PointerResponse(), tracking=PointerTracking()
+                for i in 0...2*fps {
+                    let t=Double(i)/Double(fps)
+                    let x=min(730,max(0,t-0.2)*4800)
+                    let pos=CGPoint(x:home.x+x,y:home.y)
+                    if mode==1 && i==fps/2 { m.down(0,pos,t) }
+                    if mode==2 && i==1 { m.down(0,pos,t) }
+                    let shown=tracking.update(pos,t)
+                    let (a,anchor)=response.frame(m,t,pos,shown,screen,pal,0.5,tracking.movement,held:mode==2,
+                                                 focus:false,menu:mode==3,reduce:mode==4)
+                    precondition(a.action != .dizzy && a.action != .gentle)
+                    precondition(hypot(pos.x-anchor.center.x,pos.y-anchor.center.y)<26)
+                    if mode==1 && i==fps/2 { precondition(a.action == .left) }
+                    if mode==2 && i==fps { precondition(a.action == .drag) }
                 }
-                if mode==1 && i==fps/2 {precondition(!response.detached && a.action == .left)}
-                if i==3*fps { precondition(!response.detached && abs(pos.x-anchor.center.x)<32) }
             }
-            if mode==0 { precondition(paused && fell) }
+            if pal.id=="dex-092" { continue }
+            for size in [0.28,0.5,1.0] {
+                for sign in [-1.0,1.0] {
+                    let m=Motion()
+                    var response=PointerResponse(), tracking=PointerTracking()
+                    var plant=0.0, previous=0.0
+                    for i in 0...2*fps {
+                        let t=Double(i)/Double(fps)
+                        let reverse=min(12,max(0,t-1)*72)*size+max(0,t-1.25)*75
+                        let pos=CGPoint(x:home.x+sign*(min(t,1)*145-reverse),y:home.y)
+                        let shown=tracking.update(pos,t)
+                        let (a,anchor)=response.frame(m,t,pos,shown,screen,pal,size,tracking.movement,held:false,focus:false)
+                        let x=sign*anchor.center.x
+                        if i==fps { plant=x }
+                        if t>1 && t<=1.25 {
+                            precondition(abs(x-plant)<0.01 && a.dx*sign>0.9)
+                            if t>=1.2 { precondition(a.gaze.x*sign < -0.35) }
+                        }
+                        if t>1.25 {
+                            precondition(x<=previous+0.12*size,"Backstep on \(pal.id) at \(t), \(x-previous)")
+                            if a.dx*sign>0.01 { precondition(abs(x-plant)<0.01) }
+                        }
+                        if i==2*fps { precondition(a.dx*sign < -0.96 && x<plant-18) }
+                        previous=x
+                    }
+                }
+            }
         }
     }
-    print("Local gaze, nearer-paw clicks, flick recovery, click interruption and drag exclusion passed")
+    print("Local gaze, nearer-paw clicks, planted reversals, continuous fast sweeps and drag checks passed")
 }

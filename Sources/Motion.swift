@@ -9,6 +9,7 @@ final class Motion {
     // reaching the spine, while rapid strokes keep the original response.
     private var stroke = SIMD2<Double>.zero
     private var velocity = 0.0, angle = 0.48, target = 0.48
+    var heading:Double { angle }
     private var path = [(Double,CGPoint)](), nextShake = 0.0
     private var circles = CircleLove()
     private var loveAt = -100.0
@@ -79,7 +80,7 @@ final class Motion {
         pressedAt = now
         trigger(button == 0 ? .left : button == 1 ? .right : button == 2 ? .both : .special,now)
     }
-    func frame(_ now:Double,_ point:CGPoint, held:Bool, restAngle:Double = 0.52, focus:Bool = false, item:DragKind? = nil,scale:Double = 1,looking:Bool = false) -> Pose {
+    func frame(_ now:Double,_ point:CGPoint, held:Bool, restAngle:Double = 0.52, focus:Bool = false, item:DragKind? = nil,scale:Double = 1,looking:Bool = false,turn:Double? = nil) -> Pose {
         let dt = max(0.001,min(0.1,now-last))
         last = now
         if action == .scroll {
@@ -176,6 +177,14 @@ final class Motion {
         if action == .gentle || action == .dizzy {
             let back = atan2(sin(restAngle-angle),cos(restAngle-angle))
             target = angle + back*(1-exp(-dt*8))
+        }
+        // Use the same heading for the visible pivot and the next click.
+        // Clear the incoming stroke so it cannot steer us back after the turn.
+        if let turn, [.walk,.run,.idle].contains(action) {
+            angle = turn
+            target = turn
+            steering = 0
+            stroke = .zero
         }
         let heading = target
         // Follow the short arc through ±pi. A low-pass on angular speed lets

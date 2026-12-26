@@ -59,7 +59,7 @@ The camera zooms in on the action. The previews use the app’s animation code, 
 - Move a few points to turn the pal’s head. Keep moving to walk, quicken the steps and eventually sprint.
 - Click for a tap with the closer paw, right-click for a side reach or middle-click for a raised paw. Gastly uses its tongue.
 - Drag a file or text to carry a tiny page. On other drags, the pal rolls a ball of yarn between both paws. The far paw and ball slip behind the body as the pal turns. Gastly guides the ball with its tongue.
-- Flick the pointer across the screen to leave the pal watching, tumbling and catching up. Clicking interrupts the tumble. This gesture stays off during drags and when Reduce Motion is enabled.
+- Reverse direction to look back first, then turn and walk. Fast sweeps keep the pal with the pointer.
 - Shake the pointer gently for a hop and turn. A wider, faster shake sends the pal spinning onto its side before it gets up.
 - Adjust the Mac’s output volume to see a tiny level meter and a listening reaction. Muting shows a cross. Availability depends on the audio device. The pal waits during slower app launches. With existing Accessibility access, it can also notice when the foreground app reports it is busy or stops responding.
 - Leave the pointer still to sit, stretch, curl up and sleep. Move it again to wake up.
@@ -73,8 +73,6 @@ Click the **high-five cat** in the menu bar. Choose a pal, set its size from 28 
 | Normal | Your usual Mac cursor and a pal |
 | Dot | A small dot marking the exact click point |
 | Disabled | Just the pal |
-
-If a fast flick separates the pal from the pointer, Dot mode keeps the dot at the click point. Disabled mode temporarily shows the normal cursor until the pal returns.
 
 The pal shrinks to 76% of its usual size over the menu bar, supported menus and the Dock. The click point stays fixed. The standard cursor returns while the picker is open. Right-click the cat icon to quit.
 
