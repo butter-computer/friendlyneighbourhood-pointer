@@ -9,6 +9,7 @@ let actor=catalog.first { $0.id == ["soot","dex-092","puddle","dex-133"][scene] 
 let frames=[570,450,450,720][scene]
 let desktop=CGRect(x:0,y:0,width:width,height:height)
 let m=Motion()
+var ground=GroundTrack()
 var tracking=PointerTracking(),phase=0.0, love=false, grip=false, fast=false
 let art = (0..<4).map(landscape)
 let wallpaper = workspace(scene,art)
@@ -95,6 +96,7 @@ for frame in 0..<frames {
         let shown=tracking.update(pos,t)
         var pose=m.frame(t,pos,held:held,focus:hover || phase>0.05,item:dragging && t>=4.80 ? .file:nil)
         let anchor=PointerAnchor(shown,desktop,scale,pal:actor,movement:tracking.movement,pose:pose)
+        ground.apply(&pose,anchor,scale:scale,pal:actor)
         let tapping=[Action.left,.drag,.hold].contains(pose.action)
         let playing=pose.action == .scroll
         phase=min(1,max(0,phase+(tapping ? 15:hover ? 7.8:playing ? -14:-6.6)/60))

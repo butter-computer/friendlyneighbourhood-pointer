@@ -6,12 +6,14 @@ final class Overlay: NSView {
     var pal = catalog[0], pose = Pose.sample(.idle)
     var tilt = 0.0
     var residual = CGPoint.zero
+    var menuScale = 1.0
     var dot:CGPoint?
     var clickFeedback = false
     override func draw(_ rect:NSRect) {
         guard let c = NSGraphicsContext.current?.cgContext else { return }
         c.clear(bounds)
-        Self.paint(Pen(c),bounds.offsetBy(dx:residual.x,dy:residual.y),pal,pose,tilt,dot:dot,clickFeedback:clickFeedback,reduceMotion:NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        let inset = bounds.width*(1-menuScale)/2
+        Self.paint(Pen(c),bounds.insetBy(dx:inset,dy:inset).offsetBy(dx:residual.x,dy:residual.y),pal,pose,tilt,dot:dot,clickFeedback:clickFeedback,reduceMotion:NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
     }
     static func paint(_ p:Pen,_ bounds:CGRect,_ pal:Pal,_ pose:Pose,_ tilt:Double = 0,dot:CGPoint? = nil,
                       clickFeedback:Bool = false,reduceMotion:Bool = false) {
@@ -75,13 +77,15 @@ final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopove
     private let pointer = PointerVisibility()
     private var hidden:Bool { pointer.ownsHide }
     private var tracking = PointerTracking()
+    private var ground = GroundTrack()
     private var dragItem = DragItem()
     private lazy var reactions = SystemReactions()
     private let targets = TargetProbe()
     private var reachPhase = 0.0
+    private var menuFit = MenuFit()
     private var lastPaint = 0.0, lastFrame = CGRect.zero, menuOpen = false
     private var now:Double { ProcessInfo.processInfo.systemUptime }
-    @Published var index = 0 { didSet { defaults.set(pal.id,forKey:"pal"); motion = Motion(); redraw() } }
+    @Published var index = 0 { didSet { defaults.set(pal.id,forKey:"pal"); motion = Motion(); ground = GroundTrack(); redraw() } }
     @Published var size = 50.0 { didSet { defaults.set(size,forKey:"size"); redraw() } }
     @Published var clickFeedback = true {
         didSet {
@@ -157,7 +161,7 @@ final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopove
     }
     @objc private func sessionAway() { sessionActive = false; closePicker(); suspendPointer() }
     @objc private func sessionBack() { sessionActive = true; redraw() }
-    @objc private func suspendPointer() { tracking = PointerTracking(); reachPhase = 0; showPointer(); panel.orderOut(nil) }
+    @objc private func suspendPointer() { tracking = PointerTracking(); menuFit = MenuFit(); ground = GroundTrack(); reachPhase = 0; showPointer(); panel.orderOut(nil) }
     private func showPointer() {
         pointer.show()
     }
@@ -179,15 +183,21 @@ final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopove
         guard let area = screen?.frame else { suspendPointer(); return }
         let width = (size*1.6).rounded(.up)
         let displayPoint = tracking.update(pos,t)
-        let rest = PointerAnchor(displayPoint,area,width/160,pal:pal).restAngle
         let held = !testing && NSEvent.pressedMouseButtons&1 != 0
         let hover = testing ? testTarget : targets.active(pos,now:t,screenTop:NSScreen.screens.first?.frame.maxY ?? 0)
+        let barHeight = min(44,area.maxY-(screen?.visibleFrame.maxY ?? area.maxY))
+        let onBar = pos.y >= area.maxY-max(2,barHeight)
+        let factor = menuFit.update(!testing && (onBar || targets.overMenu),t)
+        let scale = width*factor/160
+        let rest = PointerAnchor(displayPoint,area,scale,pal:pal).restAngle
         if !testing {
             let event = reactions.poll(now:t)
-            motion.systemEvent(t,busy:event.busy,volume:event.volume)
+            motion.systemEvent(t,busy:event.busy,volume:event.volume,level:event.level)
         }
-        var pose = motion.frame(t,pos,held:held,restAngle:rest,focus:hover || reachPhase>0.05,item:dragItem.update(held:held))
-        let anchor = PointerAnchor(displayPoint,area,width/160,pal:pal,movement:tracking.movement,pose:pose)
+        var pose = motion.frame(t,pos,held:held,restAngle:rest,focus:hover || reachPhase>0.05,
+                                item:dragItem.update(held:held),scale:scale)
+        let anchor = PointerAnchor(displayPoint,area,scale,pal:pal,movement:tracking.movement,pose:pose)
+        ground.apply(&pose,anchor,scale:scale,pal:pal)
         let tapping = [.left,.right,.both,.hold,.drag].contains(pose.action)
         let over = tapping || hover
         let reaching = over && ![.sleep,.lieDown,.sit,.scroll,.dizzy,.gentle,.stretch,.loading,.volume].contains(pose.action)
@@ -197,7 +207,7 @@ final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopove
         // must be reflected in the dot immediately.
         let dot = pointerMode == .dot && hidden ? pos : nil
         let dotChanged = dot.map { Self.localPoint($0,in:lastFrame) } != overlay.dot
-        if !dotChanged && pose.love == nil && !reaching && reachPhase == 0 && [.sleep,.sit,.lieDown,.idle].contains(pose.action) && pose.t>0.7 && t-lastPaint < 0.031 { return }
+        if factor == overlay.menuScale && !dotChanged && pose.love == nil && !reaching && reachPhase == 0 && [.sleep,.sit,.lieDown,.idle].contains(pose.action) && pose.t>0.7 && t-lastPaint < 0.031 { return }
         let dt = t-lastPaint
         let rate = tapping ? 15.0:7.8
         // Retract before the first shoulder touches down. The target is
@@ -209,7 +219,7 @@ final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopove
 
         let center = anchor.center
         if reach>0 {
-            pose.reach = anchor.contact(pos,scale:width/160,amount:reach)
+            pose.reach = anchor.contact(pos,scale:scale,amount:reach)
         }
         let frame = NSRect(x:(center.x-width/2).rounded(),y:(center.y-width/2).rounded(),width:width,height:width)
         overlay.dot = dot.map { Self.localPoint($0,in:frame) }
@@ -217,6 +227,7 @@ final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopove
         if frame != lastFrame {
             panel.setFrame(frame,display:false); lastFrame = frame
         }
+        overlay.menuScale = factor
         overlay.tilt = anchor.tilt
         overlay.pal = pal; overlay.pose = pose
         overlay.needsDisplay = true

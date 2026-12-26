@@ -19,6 +19,9 @@ struct Pal {
         if pose.action == .special {
             clean = Pose(action:.idle,time:pose.time,t:pose.t,u:pose.u,dx:pose.dx,dy:pose.dy,speed:pose.speed,bones:pose.bones,travel:pose.travel)
         }
+        if let reach=clean.reach, clean.carry?.kind == .yarn {
+            clean.carry?.holdBall(at:reach)
+        }
         clean.effects = false
         render(p,clean)
         if pose.effects {
@@ -67,7 +70,7 @@ enum Action: String, CaseIterable {
 }
 
 struct Pose {
-    let action: Action
+    var action: Action
     let time, t, u, dx, dy, speed: Double
     // Local coordinates of the actual pointer in the rendered pose.
     var reach:Reach?
@@ -75,6 +78,8 @@ struct Pose {
     var carry:Carry?
     var push = SIMD2<Double>.zero
     var love:Double?
+    var outputLevel:Double?
+    var volumePhase:Double?
     var delight:Double {
         guard let u = love else { return 0 }
         return min(1, min(u*8,(1-u)*6))
@@ -160,13 +165,23 @@ enum DragKind { case file, text, yarn }
 struct Carry {
     let kind:DragKind
     let lift,sway,beat,side:Double
+    var rotation = 0.0
+    private(set) var planted:Pt? = nil
     private(set) var mount:Pt? = nil
     private(set) var offset:Double? = nil
     var grip:Pt { mount ?? (-side*10,17.5+beat+6*(1-lift)) }
 
+    // One pad stays on the true pointer, the other cups the opposite
+    // side of the ball. Both anchors travel continuously through a turn.
+    mutating func holdBall(at target:Reach) {
+        planted = (target.x,target.y)
+        let delta = -16.5/max(1,hypot(target.x,9))
+        mount = (target.x+delta*target.x,target.y+delta*9)
+    }
     // Carry on the free forelimb. The grip travels with the shoulder
     // through profile and moves to the outside as the back turns into view.
     mutating func orient(_ dx:Double,_ dz:Double,depth:Double,height:Double) {
+        if planted != nil { return }
         let rear = max(0,-dz)
         mount = (depth*dx-side*dz*(10+6*rear),height+beat+4*(1-lift)+2*rear)
         offset = 6.4*side*dz*dz+5.8*dx
@@ -177,22 +192,29 @@ struct Carry {
         guard lift>0.008 else { return }
         let at = tongue.map { ($0.x,$0.y) } ?? grip
         let scale = (tongue == nil ? 1.0:0.87)*lift
+        if kind == .yarn {
+            let near = planted ?? (at.0+16*side,at.1)
+            let center:Pt = tongue != nil ? (at.0-4*side*lift,at.1+7*lift) :
+                (near.0+(at.0-near.0)*0.5*lift,near.1+(at.1-near.1)*0.5*lift)
+            p.group(center.0,center.1,rotation,scale,scale) {
+                p.dot(0,0,9.5,"F26A7C","A93656",1.15)
+                p.curve((-9,0),(-3,0),(3,-5),(3,-8),"FFBEC0",1.7)
+                p.curve((-8,4),(-3,3),(5,-2),(6,-6),"BF3D60",1.4)
+                p.curve((-5,7),(-2,3),(5,3),(9,0),"FFB2AE",1.6)
+                p.curve((-6,-6),(-5,-4),(-4,-3),(-3,-3),"BD3F5C",1.5)
+                p.curve((1,5),(2,6),(3,7),(4,7),"B53758",1.4)
+            }
+            if tongue != nil {
+                p.oval(at.0,at.1,3.9*scale,3.5*scale,"F56989")
+            } else {
+                p.oval(near.0,near.1,4.5*lift,3.9*lift,coat,edge ?? "",1.0)
+                p.oval(at.0,at.1,4.5*lift,3.9*lift,coat,edge ?? "",1.0)
+            }
+            return
+        }
         p.group(at.0,at.1,sway,scale,scale) {
             let dx = tongue == nil ? (offset ?? 6.4*side) : -5.7*side
             p.group(dx,tongue == nil ? 2.0:7.5) {
-                if kind == .yarn {
-                    let slip = 4.0*sin(beat*1.8+sway*6)
-                    p.curve((6,4),(9,14),(15+slip,8),(16+slip,15),"C04762",1.9)
-                    p.group(0,1,0.24*beat+1.2*sway) {
-                        p.dot(0,0,9.2,"F6707F","AE3658",1.15)
-                        p.curve((-9,0),(-3,0),(3,-5),(3,-8),"FFBEC0",1.7)
-                        p.curve((-8,4),(-3,3),(5,-2),(6,-6),"BF3D60",1.4)
-                        p.curve((-5,7),(-2,3),(5,3),(9,0),"FFB2AE",1.6)
-                        p.curve((-6,-6),(-5,-4),(-4,-3),(-3,-3),"BD3F5C",1.5)
-                        p.curve((1,5),(2,6),(3,7),(4,7),"B53758",1.4)
-                    }
-                    return
-                }
                 let ink = kind == .file ? "6387C7":"9476BD"
                 p.poly([(-8,-10),(2,-10),(8,-4),(8,10),(-8,10)],"FFFEFC","787E96",1.15)
                 p.poly([(2,-10),(2,-4),(8,-4)],"C6D8F0","787E96",0.75)
@@ -216,6 +238,7 @@ struct Carry {
 private extension Pose {
     func drawReaction(_ p:Pen) {
         let ink = "6C617F"
+        if let phase = volumePhase { drawVolume(p,phase,ink) }
         switch action {
         case .dizzy:
             let k = Topple(u)
@@ -248,20 +271,7 @@ private extension Pose {
                 p.dot(Double(i-1)*10,-53-5*height,2.8+1.1*height,ink,"FFFAF5C0",0.9)
             }
         case .volume:
-            for d in [-1.0,1.0] {
-                for i in 0..<3 {
-                    let time = u*1.45-Double(i)*0.19
-                    if time<=0 || time>=1 { continue }
-                    let a = sin(time*Double.pi)
-                    let x = 33+Double(i)*7+time*6, h = 6+Double(i)*3
-                    p.alpha(a) {
-                        p.group(d*x,-9,0,d,1) {
-                            p.curve((0,-h),(5,-h/2),(5,h/2),(0,h),ink,3.3)
-                            p.curve((0,-h),(5,-h/2),(5,h/2),(0,h),"FFFAF5",1.2)
-                        }
-                    }
-                }
-            }
+            drawVolume(p,u,ink)
         case .sleep:
             for delta in [0.0,0.42] {
                 let q = (u+delta).truncatingRemainder(dividingBy:1)
@@ -273,6 +283,38 @@ private extension Pose {
                 }
             }
         default: break
+        }
+    }
+    private func drawVolume(_ p:Pen,_ u:Double,_ ink:String) {
+        let level = min(1,max(0,outputLevel ?? 1))
+        if outputLevel != nil {
+            // Keep a continuous level even between the three wave counts.
+            p.alpha(min(1,5*sin(.pi*u))) {
+                p.line([(-13,-59),(13,-59)],"FFFAF5",7.5)
+                p.line([(-13,-59),(13,-59)],"ABA4BB",5)
+                if level>0 { p.line([(-13,-59),(-13+26*level,-59)],ink,5) }
+            }
+        }
+        if level == 0 {
+            p.alpha(sin(u * .pi)) {
+                p.line([(32,-19),(41,-10)],ink,3)
+                p.line([(32,-10),(41,-19)],ink,3)
+            }
+            return
+        }
+        for d in [-1.0,1.0] {
+            for i in 0..<Int(ceil(3*level)) {
+                let time = u*1.45-Double(i)*0.19
+                if time<=0 || time>=1 { continue }
+                let a = sin(time*Double.pi)
+                let x = 33+Double(i)*7+time*6, h = 6+Double(i)*3
+                p.alpha(a) {
+                    p.group(d*x,-9,0,d,1) {
+                        p.curve((0,-h),(5,-h/2),(5,h/2),(0,h),ink,3.3)
+                        p.curve((0,-h),(5,-h/2),(5,h/2),(0,h),"FFFAF5",1.2)
+                    }
+                }
+            }
         }
     }
 }

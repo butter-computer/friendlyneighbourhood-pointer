@@ -32,7 +32,7 @@ func draw(_ pal:Pal,_ name:String,_ action:Action,_ phase:Double,_ yaw:Double,_ 
         let reach = action == .drag ? 1:min(1,phase*6,(1-phase)*5)
         a.reach=anchor.contact(pt,scale:1,amount:reach*reach*(3-2*reach))
         if action == .drag {
-            a.carry=Carry(kind:.yarn,lift:1,sway:0.34*sin(a.phase),beat:sin(a.phase),side:1)
+            a.carry=Carry(kind:.yarn,lift:1,sway:0.34*sin(a.phase),beat:sin(a.phase),side:1,rotation:a.phase)
         }
     }
     let zoom=all ? 1.81:2.48

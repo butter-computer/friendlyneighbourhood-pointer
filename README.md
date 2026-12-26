@@ -50,16 +50,16 @@ The installer builds from source, runs the checks and opens `~/Applications/Poin
 
 The camera zooms in on the action. The previews use the app’s animation code, scripted movements and fictional desktops. Select a preview for its full 60 fps video.
 
-[Compare all 14 pals side by side](https://raw.githubusercontent.com/butter-computer/friendlyneighbourhood-pointer/main/Docs/Media/movement.mp4) as they follow the same path, turn, carry a file and roll.
+[Compare all 14 pals side by side](https://raw.githubusercontent.com/butter-computer/friendlyneighbourhood-pointer/main/Docs/Media/movement.mp4) as they follow the same path, turn, carry a file and roll. [Check foot placement, yarn, menu scaling and volume](https://raw.githubusercontent.com/butter-computer/friendlyneighbourhood-pointer/main/Docs/Media/footwork.mp4) with the click point and ground marked.
 
 ## Reactions
 
 [Watch the Black Cat gesture grid](https://raw.githubusercontent.com/butter-computer/friendlyneighbourhood-pointer/main/Docs/Media/reactions.mp4) · [Compare the reactions of all 14 pals](https://raw.githubusercontent.com/butter-computer/friendlyneighbourhood-pointer/main/Docs/Media/all-pals.mp4)
 
 - Click for a tap, right-click for a side reach or middle-click for a raised paw. Gastly uses its tongue.
-- Drag a file or text to carry a tiny page. Other drags bring out a ball of yarn.
-- Shake the pointer gently for a wobble. A wider, faster shake sends the pal spinning onto its side before it gets up.
-- Change output volume or mute on a supported device for a listening reaction. The pal waits during slower app launches. With existing Accessibility access, it can also notice when the foreground app reports it is busy or stops responding.
+- Drag a file or text to carry a tiny page. On other drags, the pal rolls a ball of yarn between both paws. Gastly guides it with its tongue.
+- Shake the pointer gently for a hop and turn. A wider, faster shake sends the pal spinning onto its side before it gets up.
+- Adjust the Mac’s output volume to see a tiny level meter and a listening reaction. Muting shows a cross. Availability depends on the audio device. The pal waits during slower app launches. With existing Accessibility access, it can also notice when the foreground app reports it is busy or stops responding.
 - Leave the pointer still to sit, stretch, curl up and sleep. Move it again to wake up.
 
 ## Make it yours
@@ -72,11 +72,11 @@ Click the **high-five cat** in the menu bar. Choose a pal, set its size from 28 
 | Dot | A small dot marking the exact click point |
 | Disabled | Just the pal |
 
-The standard cursor returns while the picker is open. Right-click the cat icon to quit.
+The pal shrinks to 76% of its usual size over the menu bar, supported menus and the Dock. The click point stays fixed. The standard cursor returns while the picker is open. Right-click the cat icon to quit.
 
 **Optional Accessibility access** helps your pal recognize buttons that keep the arrow cursor. You can enable it for Pointer Pals in System Settings → Privacy & Security → Accessibility. Without it, clicks and common cursor shapes still trigger a reach.
 
-The app runs offline. It checks control roles, enabled states and actions for hover detection. It listens for output volume and mute changes without recording sound. It checks app launch status and, if authorized, the busy flag on focused controls and their parents. During a drag it checks the types offered on the drag pasteboard. It doesn’t read file paths, dragged text or file contents.
+The app runs offline. It checks control roles, enabled states, actions and menu window geometry for hover detection. It listens for output volume and mute changes without recording sound. It checks app launch status and, if authorized, the busy flag on focused controls and their parents. During a drag it checks the types offered on the drag pasteboard. It doesn’t read file paths, dragged text or file contents.
 
 ## Update or remove
 

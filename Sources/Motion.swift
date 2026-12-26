@@ -16,6 +16,11 @@ final class Motion {
     private var carried:DragKind?
     private var lift = 0.0, sway = 0.0, swayVelocity = 0.0
     private var steering = 0.0
+    private var yarnAngle = 0.0
+    private var yarnAxis = SIMD2<Double>(1,0)
+    private var outputLevel:Double?
+    private var volumeStart = -Double.infinity
+    private var pendingVolume = -Double.infinity
     private var plantedSide:Double?
     private var wheel = RollClock()
     private var pressedAt = 0.0
@@ -45,9 +50,15 @@ final class Motion {
         lockUntil = now+next.duration
     }
     // System feedback never takes a planted paw away from a user gesture.
-    func systemEvent(_ now:Double,busy:Bool,volume:Bool) {
+    func systemEvent(_ now:Double,busy:Bool,volume:Bool,level:Double? = nil) {
+        outputLevel = level
+        if volume || (press != nil && pendingVolume.isFinite) { pendingVolume = now }
         guard press == nil, lift == 0, ![.left,.right,.both,.drag,.hold,.release,.scroll,.dizzy,.gentle].contains(action) else { return }
-        if volume && (action != .volume || now-start > 0.46) {
+        // A system slider changes while its thumb is being dragged.
+        // Coalesce repeated updates, then react once the paw is free.
+        if now-pendingVolume < 1.05 && (action != .volume || now-start > 0.54) {
+            pendingVolume = -.infinity
+            volumeStart = now
             trigger(.volume,now)
         } else if busy && action != .volume && now-lastMove > 0.12 {
             if action != .loading { trigger(.loading,now) }
@@ -68,7 +79,7 @@ final class Motion {
         pressedAt = now
         trigger(button == 0 ? .left : button == 1 ? .right : button == 2 ? .both : .special,now)
     }
-    func frame(_ now:Double,_ point:CGPoint, held:Bool, restAngle:Double = 0.52, focus:Bool = false, item:DragKind? = nil) -> Pose {
+    func frame(_ now:Double,_ point:CGPoint, held:Bool, restAngle:Double = 0.52, focus:Bool = false, item:DragKind? = nil,scale:Double = 1) -> Pose {
         let dt = max(0.001,min(0.1,now-last))
         last = now
         if action == .scroll {
@@ -193,10 +204,27 @@ final class Motion {
         } else if !focus && lift == 0 && action != .release {
             plantedSide = nil
         }
+        pose.outputLevel = outputLevel
+        // If walking resumes mid-reaction, finish the sound waves without
+        // interrupting footwork or a new click.
+        let elapsed = now-volumeStart
+        if elapsed >= 0 && elapsed < Action.volume.duration && [.walk,.run,.idle].contains(action) {
+            pose.volumePhase = elapsed/Action.volume.duration
+        }
         pose.plantedSide = plantedSide
         if carrying { carried = object }
         lift = max(0,min(1,lift+dt*(carrying ? 7.2:-8.5)))
         if let kind = carried, lift>0 {
+            if kind == .yarn {
+                // Follow the local tangent, retaining the spin direction
+                // around a bend and reversing it when the user doubles back.
+                let v = SIMD2<Double>(x,y)
+                let sign = x*yarnAxis.x+y*yarnAxis.y < 0 ? -1.0:1.0
+                if dist>0.01 { yarnAxis = v*(sign/dist) }
+                let distance = sign*dist/max(0.28,scale)
+                yarnAngle += max(-dt*15,min(dt*15,distance/9.5))
+                yarnAngle = yarnAngle.truncatingRemainder(dividingBy:2*Double.pi)
+            }
             let pull = max(-0.34,min(0.34,stroke.x/108))
             let n = max(1,Int(ceil(dt*120)))
             let h = dt/Double(n)
@@ -206,7 +234,9 @@ final class Motion {
             }
             let beat = sin(travel.cycle*2*Double.pi)*travel.weight
             pose.carry = Carry(kind:kind,lift:lift*lift*(3-2*lift),sway:sway+0.07*beat,beat:1.3*beat,side:plantedSide ?? 1)
+            pose.carry?.rotation = yarnAngle
         } else {
+            yarnAngle = 0; yarnAxis = SIMD2(1,0)
             carried = nil; sway = 0; swayVelocity = 0
         }
         pose.push = SIMD2(x,y)*(4.1/160/dt)

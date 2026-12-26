@@ -205,6 +205,7 @@ func validate(_ list:[Pal],samples:Int,eachDirection:Bool = false, directions:In
 }
 
 func checkStrides() {
+    checkDesktopMovement()
     for gait in Gait.allCases {
         for run in [0.0,1.0] {
             for front in [false,true] {
@@ -344,4 +345,74 @@ func checkRolls() {
         }
     }
     print("Up, down, momentum, reversal, landing and click interruption passed at 30, 60 and 120 Hz")
+}
+
+private func checkDesktopMovement() {
+    let screen = CGRect(x:0,y:0,width:1600,height:900)
+    var plants = 0
+    for fps in [30,60,120] {
+        for pal in catalog {
+            for (scale,sx,sy) in [(0.5,64.0,0.0),(1.0,64.0,0.0),(1.0,0.0,51.0),(1.0,51.0,51.0)] {
+                let motion = Motion()
+                var ground = GroundTrack(), tracking = PointerTracking()
+                var planted:CGPoint?
+                for index in 0...3*fps {
+                    let now = Double(index)/Double(fps)
+                    let pt = CGPoint(x:500+sx*scale*now,y:540-sy*scale*now)
+                    let shown = tracking.update(pt,now)
+                    var a = motion.frame(now,pt,held:false,scale:scale)
+                    let anchor = PointerAnchor(shown,screen,scale,pal:pal,movement:tracking.movement,pose:a)
+                    ground.apply(&a,anchor,scale:scale,pal:pal)
+                    guard index>2*fps else { continue }
+                    let step = Gait.trot.foot(a.travel!,true,1)
+                    let x = anchor.center.x+scale*(step.z*a.dx+step.lateral*a.dy)
+                    let y = anchor.center.y-scale*0.30*(step.z*a.dy-step.lateral*a.dx)
+                    if let planted, step.y == 0 {
+                        let drift = hypot(x-planted.x,y-planted.y)
+                        precondition(drift<0.02,"Ground drift \(pal.id), \(fps) Hz, scale \(scale), \(drift)")
+                        plants += 1
+                    }
+                    planted = step.y == 0 ? CGPoint(x:x,y:y):nil
+                }
+            }
+            var fit = MenuFit()
+            let point = CGPoint(x:610,y:892)
+            for index in 0...2*fps {
+                let t = Double(index)/Double(fps)
+                let scale = fit.update(t<1 && !(0.7..<0.78).contains(t),t)
+                if t>0.5 && t<1.05 { precondition(scale == 0.76) }
+                if t>1.8 { precondition(scale == 1) }
+                let a = PointerAnchor(point,screen,scale,pal:pal)
+                let r = a.contact(point,scale:scale,amount:1)
+                precondition(abs(a.x-r.x)<1e-6 && abs(a.y-r.y)<1e-6)
+                var yarn = Carry(kind:.yarn,lift:1,sway:0,beat:0,side:1)
+                yarn.holdBall(at:r)
+                precondition(abs(hypot(yarn.grip.0-r.x,yarn.grip.1-r.y)-16.5)<1e-6)
+            }
+        }
+    }
+    precondition(plants>1000)
+    let drag = Motion()
+    _ = drag.frame(0,.zero,held:false)
+    drag.down(0,.zero,0.01)
+    for i in 1...40 {
+        let pt = CGPoint(x:0.7*Double(i),y:Double(i))
+        _ = drag.frame(Double(i)/60,pt,held:true)
+    }
+    let end = CGPoint(x:28,y:40)
+    let angle = drag.frame(0.7,end,held:true).carry!.rotation
+    precondition(abs(angle)>0.1 && drag.frame(0.78,end,held:true).carry!.rotation == angle)
+    let back = drag.frame(0.8,CGPoint(x:27.3,y:39),held:true).carry!.rotation
+    precondition(back<angle)
+    for i in 0...150 {
+        let now = 0.82+Double(i)/60
+        drag.systemEvent(now,busy:false,volume:i==0,level:0.5625)
+        let a = drag.frame(now,end,held:i<105)
+        if i<105 { precondition(a.action == .drag) }
+        if i==150 { precondition(a.action == .volume && a.outputLevel == 0.5625) }
+    }
+    drag.systemEvent(3.35,busy:false,volume:true,level:0)
+    let muted = drag.frame(3.35,CGPoint(x:50,y:40),held:false)
+    precondition(muted.outputLevel == 0 && muted.volumePhase != nil)
+    print("Checked \(plants) stance intervals, menu fit, two-paw grip, yarn reversal and deferred volume")
 }

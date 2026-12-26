@@ -4,6 +4,8 @@ import Foundation
 // interpolate the two *poses*, never the circular phase of an individual foot.
 struct Travel {
     var cycle = 0.0
+    var groundCycle = 0.0 // model-space distance covered in one complete stride
+    var crossStep = 0.0
     var weight = 0.0
     var fast = 0.0
     var bank = 0.0
@@ -132,6 +134,7 @@ enum Gait: CaseIterable {
         var z:Double
         var y:Double
         var toe:Double
+        var lateral = 0.0
     }
     func foot(_ travel:Travel,_ front:Bool,_ side:Double) -> Step {
         func trace(_ offset:Double,_ stance:Double,_ reach:Double,_ height:Double) -> Step {
@@ -149,8 +152,23 @@ enum Gait: CaseIterable {
             return Step(z:reach*z,y:height*lift,toe:dig*sin(2*Double.pi*q))
         }
         let sideOffset = side>0 ? 0.5:0
-        let walk = trace((front ? 0.24:0)+sideOffset,0.62,7.5,5.8)
         let g = timing
+        if travel.groundCycle>0 {
+            // Interpolate the timing before evaluating the curve. Blending
+            // independent traces would slide one planted foot into midair.
+            let fast = travel.fast
+            let offset = (front ? 0.24+(g.front-0.24)*fast:0)
+                + sideOffset*(1+(2*g.stagger-1)*fast)
+            let stance = 0.59+(g.stance-0.59)*fast
+            let height = (7.4+(g.height-7.4)*fast)*travel.weight
+            let reach = travel.groundCycle*stance/2
+            var step = trace(offset,stance,reach,height)
+            step.lateral = step.z*travel.crossStep
+            step.z *= sqrt(1-travel.crossStep*travel.crossStep)
+            step.toe *= travel.weight
+            return step
+        }
+        let walk = trace((front ? 0.24:0)+sideOffset,0.62,7.5,5.8)
         let run = trace((front ? g.front:0)+(side>0 ? g.stagger:0),g.stance,g.reach,g.height)
         func mix(_ a:Double,_ b:Double) -> Double { (a+(b-a)*travel.fast)*travel.weight }
         // Add lift only in the interval with no supporting paws.
@@ -166,7 +184,7 @@ enum Gait: CaseIterable {
 // Distinct timing at each attachment prevents rigid, simultaneous movement.
 struct Gesture {
     let stretch,hold,pull,release,fall,rest,look,breath:Double
-    let spin, sway, nod, listen, wave:Double
+    let spin, sway, nod, listen, wave, skip, brace, kick:Double
     init(_ a:Pose,_ t:Travel) {
         func smooth(_ u:Double)->Double { let q = min(1,max(0,u)); return q*q*(3-2*q) }
         func beat(_ low:Double,_ high:Double)->Double {
@@ -179,10 +197,14 @@ struct Gesture {
         release = (a.action == .release ? beat(0.02,0.72):0)+0.25*t.recoil
         let k = Topple(a.action == .dizzy ? a.u:0)
         fall = k.fall
-        spin = k.turn
+        let joyful = a.action == .gentle
+        skip = joyful ? beat(0.14,0.66)+0.46*beat(0.56,0.9):0
+        brace = joyful ? beat(0.01,0.22)+beat(0.46,0.67)+0.6*beat(0.81,1):0
+        kick = fall*sin(11*Double.pi*a.u)
+        spin = k.turn+(joyful ? 2*Double.pi*smooth((a.u-0.15)/0.69):0)
         sway = a.action == .gentle ? sin(a.phase*2.5)*a.pulse:0
         listen = a.action == .loading ? sin(a.phase):0
-        nod = a.action == .volume ? a.pulse*(0.68-0.32*cos(2.5*a.phase)):0
+        nod = a.action == .volume ? (0.35+0.65*(a.outputLevel ?? 1))*a.pulse*(0.68-0.32*cos(2.5*a.phase)):0
         let salute = smooth(a.u/0.38)*(1-smooth((a.u-0.51)/0.49))
         wave = a.action == .both ? salute : a.action == .right ? 0.85*salute : 0
         rest = max(t.rest,t.asleep)

@@ -27,8 +27,60 @@ function floorRoll(r, p, m) {
         m.rot(r.head,0,0,0.19*Math.sin(17*p.u)*wobble);
         m.rot(r.armL ?? r.legFL,0,0,0.75*wobble);
         m.rot(r.armR ?? r.legFR,0,0,-0.75*wobble);
+        const kick=tuck*Math.sin(11*Math.PI*p.u);
+        m.rot(r.legBL ?? r.legL,0.68*kick,0,0.22*tuck);
+        m.rot(r.legBR ?? r.legR,-0.68*kick,0,-0.22*tuck);
         if (tuck>0.25) m.face(r,'shut');
     } else if (tuck>0.29) m.face(r,'happy');
+}
+
+function gentleHop(r,p,m,base) {
+    base();
+    const hop=m.bump(p.u,0.17,0.69)**2;
+    const brace=m.bump(p.u,0.04,0.19)**2+m.bump(p.u,0.68,0.88)**2;
+    m.mv(r.root,0,0.19*hop);
+    m.squash(r,1-0.10*brace+0.035*hop);
+    m.rot(r.legBL ?? r.legL,-0.36*hop);
+    m.rot(r.legBR ?? r.legR,0.31*hop);
+    m.rot(r.armL ?? r.legFL,0,0,0.39*hop);
+    m.rot(r.armR ?? r.legFR,0,0,-0.39*hop);
+}
+
+// A full stride spends the first part sweeping back at exactly ground
+// speed. The cubic recovery arc matches this velocity at both contacts.
+function placeFeet(pet,cycle,weight,fast,distance) {
+    const {a,feet,bird}=pet;
+    const stance=(bird ? 0.58:0.62)-0.27*fast;
+    const units=160/(4.1*4/3);
+    const body=a.r.body, inv=body.matrixWorld.clone().invert();
+    const upright=body.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(a.turn.quaternion);
+    const amount=Math.min(1,weight*3);
+    for (const {joint,home,phase,len} of feet) {
+        const u=(cycle+1-phase)%1;
+        const q=Math.max(0,(u-stance)/(1-stance));
+        const forward=distance*(0.5*stance-u+q*q*(3-2*q));
+        const arc=Math.sin(Math.PI*q);
+        const lift=arc*arc*(bird ? 4.4+fast*2.3:4.8+fast*2.8)*weight;
+        const end=home.clone().applyMatrix4(a.turn.matrixWorld);
+        end.x+=Math.sin(pet.heading)*forward/units;
+        end.z+=Math.cos(pet.heading)*forward/units;
+        end.y+=lift/units;
+
+        // Invert the same soft warp used by the Metal vertex shader. The
+        // shoulder follows the spring while the pad stays on the floor.
+        const h=end.y/jelly.tall.value, bend=h*h/(h+0.9);
+        const widen=1+(1-jelly.tall.value)*0.5;
+        end.x=(end.x-Math.sin(h*2.4)*jelly.wob.value*h*0.4)/widen-jelly.lean.value.x*bend;
+        end.z=end.z/widen-jelly.lean.value.y*bend;
+        end.y=h;
+        end.applyMatrix4(inv);
+        const toe=upright.clone().multiply(new THREE.Quaternion().setFromAxisAngle(
+            new THREE.Vector3(1,0,0),0.34*arc*Math.sin(2*Math.PI*q)));
+        joint.quaternion.slerp(toe,amount);
+        end.add(new THREE.Vector3(0,len,0).applyQuaternion(joint.quaternion));
+        joint.position.lerp(end,amount);
+        joint.updateMatrixWorld(true);
+    }
 }
 
 // Measure the downward extent of each load-bearing piece in world space.
@@ -48,7 +100,14 @@ function plant(pet, p) {
 }
 export function build(id) {
     const def = id === 'puddle' ? puddle : biscuit;
-    const a = new Actor({...def,clips:{...def.clips,scroll:floorRoll,dizzy:floorRoll}}, {
+    const bird = id==='puddle';
+    const clips={...def.clips,scroll:floorRoll,dizzy:floorRoll,gentle:gentleHop};
+    // Biscuit's old clip cycles twice. The new stride clock already
+    // accounts for the hamster's short steps, including its body bob.
+    if (!bird) for (const name of ['walk','run']) {
+        clips[name]=(r,p,m)=>def.clips[name](r,{...p,u:0.5*p.u},m);
+    }
+    const a = new Actor({...def,clips}, {
         scene:new THREE.Scene(), over:new THREE.Scene(), behind:new THREE.Scene(),
         camera:new THREE.OrthographicCamera()
     });
@@ -66,12 +125,21 @@ export function build(id) {
         const b=mesh.geometry.boundingBox;
         mesh.userData.support={center:b.getCenter(new THREE.Vector3()),radii:b.getSize(new THREE.Vector3()).multiplyScalar(0.5)};
     }
-    pets[id] = {a, meshes, supports, blocks:new Float32Array(meshes.length*60)};
+    const {r}=a;
+    const joints=bird ? [r.legL,r.legR]:[r.legBL,r.legBR,r.legFL,r.legFR];
+    const rest=j=>a.rest[a.nodes.indexOf(j)][0];
+    const feet=joints.map((joint,i)=>{
+        const len=bird ? 0.20:0.27;
+        const home=rest(r.body).clone().add(rest(joint));
+        home.y+=r.mid-len;
+        return {joint,home,len,phase:(i%2)*0.5+(i>=2 ? 0.24:0)};
+    });
+    pets[id] = {a, meshes, supports, bird, feet, blocks:new Float32Array(meshes.length*60)};
     return [new Float32Array(vertices), new Uint32Array(indices)];
 }
 
 export function pose(id, action, phase, t, time, heading, live, vx, vy,
-                     side, x, y, reach, press, gripX, gripY, lift, happy, axis, turn, tuck, drift, squash, cycle, weight, speed) {
+                     side, x, y, reach, press, gripX, gripY, lift, happy, axis, turn, tuck, drift, squash, cycle, weight, speed, groundCycle, fast, crossStep=0) {
     const pet = pets[id], {a, meshes, blocks} = pet;
     const clip = ({lieDown:'lie',hold:'drag',release:'idle',loading:'load'})[action] || action;
     const dt = time-pet.last;
@@ -123,8 +191,14 @@ export function pose(id, action, phase, t, time, heading, live, vx, vy,
         from = weight<0.5 ? walk:idle;
         blend = weight<0.5 ? 1-weight:weight;
     }
+    if (clip==='gentle') heading+=2*Math.PI*THREE.MathUtils.smoothstep(phase,0.15,0.84);
     a.pose(cur,heading,from,blend,time,move);
     if (clip==='scroll' || clip==='dizzy') plant(pet,cur);
+    if ((clip==='walk' || clip==='run' || clip==='drag' || clip==='idle') && weight>0.001) {
+        pet.heading=heading+Math.asin(crossStep);
+        const length=groundCycle || weight*(26+28*fast);
+        placeFeet(pet,cycle,weight,fast,length);
+    }
     if (happy) for (const e of a.r.eyes) {
         e.open.visible=e.shut.visible=false;
         e.happy.visible=true;

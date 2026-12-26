@@ -64,7 +64,7 @@ struct PocketRig {
         let power = act == .special
         let leap = power ? window(0.13,0.84):0
         let compression = power ? window(0,0.13)+window(0.84,1):0
-        let lift = 2.4*g.nod + leap*10 + 6*g.release + (act == .wake ? 5*a.pulse:0)
+        let lift = 8*g.skip+2.4*g.nod + leap*10 + 6*g.release + (act == .wake ? 5*a.pulse:0)
         let bodyFloat = hover*(1-rest)*(1+0.22*sin(time*3.8))
         let breath = 0.75*sin(time*(2.64-sleep*0.92))
         let impact = -cos(2*phase-1.4)
@@ -72,7 +72,7 @@ struct PocketRig {
         let bounce = hover > 0 ? floatPulse : impact*t.weight*(1.1+run*1.3)*(1-quadWeight)+spring*run*(1+impact)
         let arch = cos(phase-2.36)*quadWeight
         let lean = run*(quad ? 10:4) + t.settling*2
-        let load = 3*g.hold+1.7*g.pull+2.1*g.fall
+        let load = 2.2*g.brace+3*g.hold+1.7*g.pull+2.1*g.fall
         let base = lift-load+bodyFloat+breath-2.2*t.settling-3*compression
         let hipY = height+base+bounce+(belly-height)*rest+quadWeight*(4.9-3.5*sin(phase))
         let hip = V(-1.75*g.sway-t.bank*2+sin(phase)*t.weight,hipY,-lean-arch-4*g.pull-2*g.hold)
@@ -102,13 +102,15 @@ struct PocketRig {
         for side in [-1.0,1.0] {
             let ink = fur
             let footstep = (quad ? gait:Gait.trot).foot(t,false,side)
+            let measured = t.groundCycle>0
             let root = hip+V(side*belly*0.57,0,0)
-            var foot = V(side*(belly*0.65+rest*3+stance),paw*0.79+lift+footstep.y*0.84,footstep.z*stride*(1+quadWeight*0.24)+rest*10)
+            var foot = V(side*(belly*0.65+rest*3+stance)+footstep.lateral,paw*0.79+lift+footstep.y*0.84,footstep.z*(measured ? 1:stride*(1+quadWeight*0.24))+rest*10)
             foot += V(0,bodyFloat*0.5+leap*2,-quadWeight*13-leap*5)
             foot.z += footOffset*side*scene.s*(1-t.weight)*(1-rest)
             foot.z -= spring*run*1.5+3*g.pull+2*g.release
             if legs {
                 foot += (hip+V(side*6.4,-6.4,7.2)-foot)*tuck
+                foot += V(side*2*g.skip,3*side*g.kick,-4*g.skip+4*side*g.kick)
                 scene.support(foot,paw)
                 let diff = foot-root
                 let d = max(0.01,hypot(diff.y,diff.z))
@@ -122,7 +124,7 @@ struct PocketRig {
             }
             guard arms else { continue }
             let joint = chest+V(side*belly*0.66,-0.5-(spring>0 ? 2.7:0),0)
-            let sweep = -footstep.z*(0.84+0.14*spring)
+            let sweep = -footstep.z*(measured ? 0.64:0.84+0.14*spring)
             let swing = 0.74*cos(phase+0.69)*t.weight
             let down = min(10.5,spine*0.78+2)
             var palm = joint+V(side*(3.0+leap*7+spread),-down+abs(sweep)*0.56+leap*14,7+sweep+side*swing)
@@ -132,7 +134,7 @@ struct PocketRig {
                 palm.z -= 3.4*run
             }
             let step = gait.foot(t,true,side)
-            let sprint = V(side*belly*0.54,hand+step.y*0.81+lift,14.5+step.z*stride*1.25)
+            let sprint = V(side*belly*0.54+step.lateral,hand+step.y*0.81+lift,14.5+step.z*(measured ? 1:stride*1.25))
             palm += (sprint-palm)*quadWeight
             let relaxed = (1-t.weight)*(1-leap)
             palm += V(-side*4,1,4)*relaxed
@@ -141,6 +143,7 @@ struct PocketRig {
             palm += (joint+V(side*4,-5+g.breath,17+5*g.pull)-palm)*t.grip
             palm += V(side*7,6,-6)*g.release
             palm += (chest+V(side*5,-2,10)-palm)*tuck
+            palm += V(side*7,8,3)*g.skip
             if g.wave>0 && side != (a.reach?.side ?? 1) {
                 palm += (joint+V(side*20,act == .both ? 10:-1,4)-palm)*g.wave
             }

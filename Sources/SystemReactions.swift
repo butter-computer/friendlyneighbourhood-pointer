@@ -1,12 +1,14 @@
 import AppKit
 import ApplicationServices
 import CoreAudio
+import AudioToolbox
 
 // The desktop consumes these signals on the main thread. Neither the audio
 // driver nor another application's accessibility server runs on the frame path.
 final class SystemReactions {
     private let audio = OutputChanges()
     private var volumeAt = -Double.infinity
+    private var level:Double?
     private var launchObserver:NSObjectProtocol?
     private var launching:NSRunningApplication?
     private var launchAt = -Double.infinity
@@ -17,7 +19,10 @@ final class SystemReactions {
     private var front:pid_t?
 
     init() {
-        audio.start { [weak self] in self?.volumeAt = ProcessInfo.processInfo.systemUptime }
+        audio.start { [weak self] value,changed in
+            self?.level = value
+            if changed { self?.volumeAt = ProcessInfo.processInfo.systemUptime }
+        }
         // A regular application can take time to activate its first window.
         // Ignore helpers and cap the wait for apps that never report ready.
         launchObserver = NSWorkspace.shared.notificationCenter.addObserver(
@@ -33,7 +38,7 @@ final class SystemReactions {
         if let launchObserver { NSWorkspace.shared.notificationCenter.removeObserver(launchObserver) }
     }
 
-    func poll(now:Double) -> (busy:Bool,volume:Bool) {
+    func poll(now:Double) -> (busy:Bool,volume:Bool,level:Double?) {
         let changed = now-volumeAt < 0.35
         volumeAt = -.infinity
         if let app = launching, app.isFinishedLaunching || app.isTerminated || now-launchAt > 12 {
@@ -72,7 +77,7 @@ final class SystemReactions {
                 }
             }
         }
-        return (busy || (launching != nil && now-launchAt >= 0.18),changed)
+        return (busy || (launching != nil && now-launchAt >= 0.18),changed,level)
     }
 
     // Optional, same accessibility grant as hover detection. Only request
@@ -98,8 +103,8 @@ final class SystemReactions {
     }
 }
 
-// Listen to output control changes only. There is no audio input, keyboard
-// monitor, volume write or repeated query of the user's current volume.
+// Read only the default output's control values on connection or notification.
+// There is no audio capture, keyboard monitor or volume write.
 private final class OutputChanges {
     private let queue = DispatchQueue(label:"local.nihal.pointerpals.output",qos:.utility)
     private let system = AudioObjectID(kAudioObjectSystemObject)
@@ -108,11 +113,13 @@ private final class OutputChanges {
         mScope:kAudioObjectPropertyScopeGlobal,mElement:kAudioObjectPropertyElementMain)
     private var addresses = [AudioObjectPropertyAddress]()
     private var onChange:AudioObjectPropertyListenerBlock?
+    private var report:((Double?,Bool)->Void)?
     private lazy var onDevice:AudioObjectPropertyListenerBlock = { [weak self] _,_ in self?.connect() }
 
-    func start(_ action:@escaping ()->Void) {
+    func start(_ action:@escaping (Double?,Bool)->Void) {
         queue.async { [self] in
-            onChange = { _,_ in DispatchQueue.main.async { action() } }
+            report = { value,changed in DispatchQueue.main.async { action(value,changed) } }
+            onChange = { [weak self] _,_ in self?.readLevel(changed:true) }
             AudioObjectAddPropertyListenerBlock(system,&defaultAddress,queue,onDevice)
             connect()
         }
@@ -131,12 +138,15 @@ private final class OutputChanges {
     }
     private func connect() {
         disconnect()
+        output = kAudioObjectUnknown
         var size = UInt32(MemoryLayout<AudioObjectID>.size)
         guard AudioObjectGetPropertyData(system,&defaultAddress,0,nil,&size,&output) == noErr,
-              output != kAudioObjectUnknown, let onChange else { return }
+              output != kAudioObjectUnknown, let onChange else { report?(nil,false); return }
         // Some output devices only have separate left/right controls.
-        for selector in [kAudioDevicePropertyVolumeScalar,kAudioDevicePropertyMute] {
-            for channel:UInt32 in [kAudioObjectPropertyElementMain,1,2] {
+        for selector in [kAudioDevicePropertyVolumeScalar,kAudioDevicePropertyMute,
+                         kAudioHardwareServiceDeviceProperty_VirtualMainVolume] {
+            let mainOnly = selector == kAudioHardwareServiceDeviceProperty_VirtualMainVolume
+            for channel:UInt32 in 0...(mainOnly ? 0:2) {
                 var address = AudioObjectPropertyAddress(mSelector:selector,
                     mScope:kAudioObjectPropertyScopeOutput,mElement:channel)
                 if AudioObjectHasProperty(output,&address),
@@ -145,5 +155,36 @@ private final class OutputChanges {
                 }
             }
         }
+        readLevel(changed:false)
+    }
+    private func readLevel(changed:Bool) {
+        let value = Self.normalized { selector,channel in
+            var address = AudioObjectPropertyAddress(mSelector:selector,
+                mScope:kAudioObjectPropertyScopeOutput,mElement:channel)
+            var bits:UInt32 = 0
+            var size = UInt32(MemoryLayout<UInt32>.size)
+            guard AudioObjectHasProperty(output,&address),
+                  AudioObjectGetPropertyData(output,&address,0,nil,&size,&bits) == noErr else { return nil }
+            return bits
+        }
+        report?(value,changed)
+    }
+
+    // A muted device retains its previous scalar. Prefer the software main
+    // control, which accounts for stereo balance, then hardware main, then
+    // the loudest unmuted channel. A fixed-level output can have no scalar.
+    static func normalized(_ read:(AudioObjectPropertySelector,UInt32)->UInt32?) -> Double? {
+        func muted(_ channel:UInt32) -> Bool { (read(kAudioDevicePropertyMute,channel) ?? 0) != 0 }
+        func scalar(_ selector:AudioObjectPropertySelector,_ channel:UInt32) -> Double? {
+            guard let bits = read(selector,channel) else { return nil }
+            let value = Float32(bitPattern:bits)
+            return value.isFinite ? min(1,max(0,Double(value))):nil
+        }
+        if muted(0) || (muted(1) && muted(2)) { return 0 }
+        if let main = scalar(kAudioHardwareServiceDeviceProperty_VirtualMainVolume,0)
+                   ?? scalar(kAudioDevicePropertyVolumeScalar,0) { return main }
+        return [UInt32(1),2].compactMap { channel in
+            scalar(kAudioDevicePropertyVolumeScalar,channel).map { muted(channel) ? 0:$0 }
+        }.max()
     }
 }

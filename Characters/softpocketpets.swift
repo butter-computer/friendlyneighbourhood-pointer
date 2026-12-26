@@ -103,7 +103,7 @@ private final class PocketStage {
                           a.push.x,a.push.y,side,a.reach?.x ?? 0,(a.reach?.y ?? 0)+strike,
                           a.reach?.amount ?? 0,tr.padPressure,grip.0,grip.1,a.carry?.lift ?? 0,a.delight>0.6,
                           floor.axis,floor.angle,floor.tuck,floor.drift,floor.squash,
-                          tr.cycle,tr.weight,a.speed]
+                          tr.cycle,tr.weight,a.speed,tr.groundCycle,tr.fast,tr.crossStep]
         let parts = buffer(rig.invokeMethod("pose",withArguments:args))
         var carry = a.carry
         if carry != nil, let grip = rig.invokeMethod("grip",withArguments:[id]), grip.isArray {

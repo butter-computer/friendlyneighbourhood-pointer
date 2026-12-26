@@ -31,6 +31,8 @@ Stills go under `.build/showcase`. The second command needs FFmpeg with libx264 
 
 Open `Docs/Watch.html` locally to watch the reel or jump to a specific pal. Run `Scripts/movement.sh` for the separate side-by-side motion comparison of all 14 pals.
 
+Run `Scripts/footwork.sh` to export `Previews/Footwork.mp4`. The floor marks follow each pal’s displayed position. The dot shows the actual click point through the turn, yarn pickup and menu resize. Menu hover and volume events are simulated.
+
 Run `Scripts/reactions.sh` to render the Black Cat gesture grid and the side-by-side reaction preview for all 14 pals. The still and both 60 fps videos are saved in `Previews/`. These previews use sampled poses, with each gesture on its own clock.
 
 For a closer look, run `Scripts/range.sh` with FFmpeg installed. It checks eight actions in one-degree steps for clipping, detached pixels and missed contact. It also exports a drag test with two turns across the left screen margin. The images, video and log go to `Previews/Audit`.

@@ -271,9 +271,9 @@ struct SoftRig {
         let special = k == .special
         let hop = special ? pow(sin(.pi*cap((u-0.12)/0.68)),2):0
         let brace = special ? (u<0.12 ? pow(sin(.pi*u/0.12),2) : pow(sin(.pi*cap((u-0.80)/0.2)),2)):0
-        let jump = 2.4*g.nod + 12*hop + 6*g.release + (k == .wake ? 5*a.pulse:0)
+        let jump = 9*g.skip+2.4*g.nod + 12*hop + 6*g.release + (k == .wake ? 5*a.pulse:0)
         let breath = sin(a.time*(2.55-0.75*doze))
-        let settling = 2.7*travel.settling + 2.8*brace
+        let settling = 2.6*g.brace+2.7*travel.settling + 2.8*brace
         let pad = (active-fast)*1.05 + fast*(1-min(1,gait.suspension))*1.8
         let trot = pad*bounce*sin(phase*2-0.5)
         let pelvisLift = bounce*bound*(1.2-2.9*cos(phase-0.66)+2.25*extend)
@@ -281,7 +281,7 @@ struct SoftRig {
         let clearance = profile ? max(0,rump+6.5-leg)*(0.50+0.50*active) + 1.75*fast : 0
         let hipH = (leg+2*g.stretch-2*g.hold-2*g.pull+clearance+trot+pelvisLift+jump+0.45*breath-settling)*(1-rest)+(rump+0.3*breath)*rest
         let shoulder = leg+clearance+1+shoulderLift-trot*0.67+jump+0.72*breath+rest*2-press*2-settling
-        let dip = 7*g.stretch+4*g.hold+2*g.pull+3*g.fall+2.5*scene.tuck
+        let dip = travel.impact*1.1+7*g.stretch+4*g.hold+2*g.pull+3*g.fall+2.5*scene.tuck
         let breastH = (shoulder-dip)*(1-g.rest)+(chest+breath*0.5)*g.rest
         let length = back*(1-0.53*rest-0.25*tuck)*(1+0.09*hop+bound*(0.13*extend-0.045))
         let wiggle = 2.3*g.sway + (active-0.65*fast)*1.45*sin(phase)
@@ -301,7 +301,7 @@ struct SoftRig {
         let headH = breastH-3.6*scene.tuck+(head*0.83+2+neck)*(1-g.rest)+g.rest*(head*headY-chest+1)
         // The neck absorbs the shoulder's impact. The nose leads on turns.
         let headBob = 0.56*trot-0.4*shoulderLift+bound*sin(phase-2.7)
-        let lean = fast*(4.2+1.2*extend) + 2.6*travel.settling
+        let lean = fast*(4.2+1.2*extend) + 2.6*travel.settling+1.7*g.pull
         let headCenter = V(2.7*g.sway+wiggle+doze*7+bank*5+2.5*scene.tuck*sin(a.phase),headH+headBob+press*0.8-lean,collar.z+5.5-3.0*scene.tuck+g.rest*2+lean*1.48+travel.extensionPhase)
         scene.support(hip,rump)
         scene.support(collar,chest)
@@ -346,10 +346,10 @@ struct SoftRig {
                 let radius = front ? chest:rump
                 let root = base+V(side*radius*0.57,0,0)
                 let step = gait.foot(travel,front,side)
-                let stepZ = step.z*stride*(profile ? 1.03+0.11*fast:1)
+                let stepZ = travel.groundCycle>0 ? step.z : step.z*stride*(profile ? 1.03+0.11*fast:1)
                 let raise = step.y*min(1,leg/20)*(profile ? 0.88:1)
                 let grip = front ? travel.grip:0
-                var foot = V(side*radius*0.59,paw+raise+jump,base.z+stepZ)
+                var foot = V(side*radius*0.59+step.lateral,paw+raise+jump,base.z+stepZ)
                 // Keep the stance sweep independent of spinal extension.
                 foot.z += (front ? 1.0:-1.0)*(back-length)*active*(1-rest)
                 if profile {
@@ -372,6 +372,8 @@ struct SoftRig {
                 }
                 if tuck>0 { foot += (V(side*6,leg*0.59,base.z*0.65)-foot)*tuck }
                 if g.rest>0 { foot += (V(side*6,paw,base.z+8)-foot)*g.rest }
+                foot += V(side*3,front ? 3:0,front ? 4:-3)*g.skip
+                foot += V(side*2*g.fall,4*side*g.kick,5*g.kick*(front ? -1:1))
                 if front && g.wave>0 && side != (a.reach?.side ?? 1) {
                     // Lead with the elbow on a right click. On a middle click the
                     // free paw stretches out beside the cheek, clear of the tail.
