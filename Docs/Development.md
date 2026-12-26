@@ -45,4 +45,4 @@ npm install --prefix .build/pocket esbuild@0.28.2 three@0.188.0
 TAGALONG="$PWD/.build/pocket" bash Scripts/Pocket/build.sh
 ```
 
-[AppIcon.swift](../Sources/AppIcon.swift) contains three vector designs. Change the variant in `icon(_:)` to switch between Companion, Peek and Dash before rebuilding. All three draw the actual Black Cat from the app. Run `Scripts/icons.sh` for a comparison at full and small sizes.
+[AppIcon.swift](../Sources/AppIcon.swift) uses High Five by default. The other designs are Companion, Peek and Dash. All four draw the Black Cat from the app. Run `Scripts/icons.sh` for a comparison at full and small sizes.

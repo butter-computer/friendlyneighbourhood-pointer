@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="Docs/Media/icon.png" width="128" height="128" alt="The Black Cat pal beside a pointer dot">
+  <img src="Docs/Media/icon.png" width="128" height="128" alt="Black Cat raising a paw to high-five the pointer">
 </p>
 
 <h1 align="center">Friendly Neighbourhood Pointer</h1>
