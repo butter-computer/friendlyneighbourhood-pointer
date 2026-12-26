@@ -59,6 +59,8 @@ Serve the checked-in site from the repository root. It runs without a package in
 python3 -m http.server 4173 --bind 127.0.0.1 --directory Site
 ```
 
-Open [Pawsy](http://127.0.0.1:4173/?style=pawsy), [Mallow](http://127.0.0.1:4173/?style=mallow) or [Nuzzle](http://127.0.0.1:4173/?style=nuzzle). The comparison links appear only on localhost. Each concept previews the same Mac app. Try dragging the toys, moving in a circle and pausing, or scrolling in the playground. Keyboard controls include arrows for movement, Space to tap, R to roll and H for hearts.
+Open [Pawsy](http://127.0.0.1:4173/). The whole page is interactive. Try dragging the toys, moving in a circle and pausing, or scrolling. Keyboard controls include arrows for movement, Space to tap, R to roll and H for hearts.
 
-After changing the rigs, run `Scripts/web-pals.sh` from the root on a Mac with the app build tools and `cwebp` installed (`brew install webp`). It renders lossless WebP sheets from the native poses. The browser plays sampled directions and gestures for the selected pal. System events and continuous 3D turns run in the installed app.
+After changing the rigs, run `Scripts/web-pals.sh` from the root on a Mac with the app build tools and `cwebp` installed (`brew install webp`). It renders lossless WebP sheets and records contact coordinates from the Mac pointer anchors. The web player mirrors 19 views for walking and running and 13 for paw gestures. The installed app renders continuous turns and responds to system events.
+
+Run `node Scripts/WebPals/test.mjs` with Node 22.12+ to check the web catalog, gesture recognition and motion at several refresh rates.

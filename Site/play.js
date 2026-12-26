@@ -1,380 +1,514 @@
-// Use native poses exported by Scripts/web-pals.sh. Only the selected pal
-// needs a decoded motion atlas. The picker is a separate small image.
+import { Motion, clamp, damp, loop } from './motion.js'
+
+// [first row, frame count, duration in ms, extent in model points]
+const rest = {
+  idle: [0, 48, 3000, 136],
+  sit: [3, 32, 3000, 136],
+  lie: [5, 32, 1600, 136],
+  sleep: [7, 32, 3000, 136],
+  stretch: [9, 32, 1420, 136],
+  love: [11, 48, 1300, 164],
+  roll: [14, 48, 580, 136],
+  gentle: [17, 32, 1300, 136],
+  dizzy: [19, 48, 1900, 164],
+  both: [22, 16, 500, 136],
+  hold: [23, 16, 1150, 136],
+}
+const root = document.documentElement
+const time = () => performance.now()
+const point = (e) => ({ x: e.clientX, y: e.clientY })
+const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
+const interactive = 'a,button:not(.toy),input,select,label,blockquote,dialog'
+
 export function playground(arena) {
-  const pal = arena.querySelector('.pal'),
-    canvas = pal.firstElementChild
-  const dot = arena.querySelector('.dot'),
+  const $ = (s) => document.querySelector(s)
+  const layer = $('.overlay'),
+    canvas = $('.pal'),
     ctx = canvas.getContext('2d')
-  const size = document.querySelector('#size'),
-    pause = document.querySelector('#pause')
-  const mode = document.querySelector('#mode'),
-    sparks = document.querySelector('#sparks')
+  const size = $('#size'),
+    pause = $('#pause'),
+    mode = $('#mode'),
+    sparks = $('#sparks')
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   pause.checked = reduced.matches
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
-  const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
-  const center = () => ({ x: w / 2, y: h * restY })
-  const restY = parseFloat(getComputedStyle(arena).getPropertyValue('--resting-y')) / 100
-  const now = () => performance.now()
-  let w = 0,
-    h = 0,
-    s = 1,
-    position,
+  root.dataset.mode = mode.value
+  let pal,
+    files,
+    stamp = '',
+    motion = new Motion()
+  let w,
+    h,
+    pageH,
+    narrow,
+    center,
     target,
-    idle,
-    motion,
-    gestures,
-    loadMotion,
-    token = 0,
-    inside = false
+    previous,
+    last = 0,
+    lastInput = time()
   let down,
     action,
-    trail = [],
-    lastInput = now(),
-    lastFrame = 0,
+    hovering = false,
+    fit = 1,
+    active = false
+  let trail = [],
+    nextShake = 0,
+    raf = 0,
     timer,
-    animation
-  let speed = 0,
-    yaw = 0.42,
-    phase = 0,
-    stamp = '',
-    pointer,
-    mirror = false
-  let lastPointer,
-    heading,
-    running = false,
-    offset = 0
-  const dock = arena.parentElement.querySelector('.dock')
-  const toys = [...arena.querySelectorAll('.toy')]
-  function schedule(delay = 0) {
+    offsetX = 0,
+    offsetY = 0,
+    anchored = false
+  function schedule(ms = 0) {
     clearTimeout(timer)
-    if (document.hidden || animation) return
-    if (delay) timer = setTimeout(() => schedule(), delay)
-    else animation = requestAnimationFrame(render)
-  }
-  function show(kind, duration) {
-    action = {
-      kind,
-      at: now(),
-      duration: duration || { roll: 590, love: 1350, drag: 1150, stretch: 1400, both: 500 }[kind] || 400,
-    }
-    lastInput = now()
-    schedule()
-  }
-  function place(item, x, y, r = item.offsetWidth / 2) {
-    item.style.left = (clamp(x, r, w - r) / w) * 100 + '%'
-    item.style.top = (clamp(y, r, h - r) / h) * 100 + '%'
-  }
-  function reset() {
-    for (const item of toys) {
-      item.removeAttribute('style')
-      item.classList.remove('held')
-    }
-    lastPointer = heading = null
-    offset = 0
-    phase = 0
-    running = false
-    inside = false
-    down = pointer = action = null
-    arena.classList.remove('active')
-    position = target = center()
-    trail = []
-    lastInput = now()
-    speed = 0
-    mirror = false
-    yaw = 0.42
-    schedule()
+    if (raf || document.hidden) return
+    if (ms) timer = setTimeout(() => schedule(), ms)
+    else raf = requestAnimationFrame(render)
   }
   function resize() {
-    w = arena.clientWidth
-    h = arena.clientHeight
-    s = (Math.min(w / 210, h / 151) * Number(size.value)) / 72
-    pal.style.width = 114 * s + 'px'
-    if (!inside) position = target = center()
+    w = root.clientWidth
+    h = innerHeight
+    pageH = arena.clientHeight
+    narrow = w <= 700
+    center = narrow
+      ? { x: w * 0.5, y: pageH * 0.714 - scrollY }
+      : { x: w * (w < 1000 ? 0.863 : 0.838), y: pageH * 0.46 - scrollY }
+    if (!active) target = previous = center
     schedule()
   }
-  function select(id) {
-    const version = ++token
-    const load = (suffix, assign) => {
-      const image = new Image()
-      image.decoding = 'async'
-      image.onload = () => {
-        if (version === token) {
-          assign(image)
-          stamp = ''
-          schedule()
-        }
-      }
-      image.onerror = () => {
-        if (version === token) document.querySelector('#notice').textContent = 'Could not load animation'
-      }
-      image.src = './assets/pals/' + id + suffix + '.webp'
-    }
-    idle = motion = gestures = null
-    load('-idle', (image) => {
-      idle = image
-    })
-    loadMotion = () => {
-      load('', (image) => {
-        motion = image
+
+  // Ignore stale decodes when the picker changes quickly. Keep only the
+  // selected pal's sheets, and just its resting poses in reduced motion.
+  function load(key) {
+    if (key in files) return
+    const group = files
+    const image = new Image()
+    group[key] = null
+    image.decoding = 'async'
+    image.src = './assets/pals/' + pal.id + '-' + key + '.webp'
+    image
+      .decode()
+      .then(() => {
+        if (group !== files) return
+        group[key] = image
+        stamp = ''
+        schedule()
       })
-      load('-actions', (image) => {
-        gestures = image
+      .catch(() => {
+        if (group === files)
+          $('#notice').textContent = 'Animation unavailable. Try selecting this pal again.'
       })
-      loadMotion = null
-    }
-    if (!pause.checked) loadMotion()
-    reset()
   }
-  function draw(image, columns, row, frame, flip) {
+  function loadMotion() {
+    if (!pause.checked) for (const key of ['walk', 'grip', 'run']) load(key)
+  }
+  function select(member) {
+    if (pal === member) return
+    anchored = false
+    pal = member
+    files = {}
+    action = null
+    trail = []
+    lastInput = time()
+    if (!active) load('idle')
+    load('rest')
+    loadMotion()
+  }
+  function draw(key, row, frame, extent, flip) {
+    if (!files[key]) {
+      key = 'rest'
+      row = 0
+      frame = 3
+      extent = 136
+    }
+    const image = files[key]
     if (!image) return
-    const key = [image === idle, row, frame, flip].join()
-    if (key === stamp) return
-    stamp = key
-    const cell = image.width / columns
-    ctx.setTransform(flip ? -1 : 1, 0, 0, 1, flip ? 512 : 0, 0)
-    ctx.clearRect(0, 0, 512, 512)
-    const wide = (row >= 9 && row <= 11) || row === 20 || row === 21
-    const side = image === idle ? 384 : (384 * (wide ? 152 : 124)) / 114
-    if (image === gestures) row -= 14
-    ctx.drawImage(
-      image,
-      frame * cell,
-      row * cell,
-      cell,
-      cell,
-      (512 - side) / 2,
-      (512 - side) / 2,
-      side,
-      side,
-    )
+    const id = key + ':' + row + ':' + frame + ':' + flip
+    if (stamp === id) return
+    stamp = id
+    const side = image.naturalWidth / (key === 'rest' ? 16 : key === 'idle' ? 4 : 32)
+    // Keep the canvas small while tracking. Drawing a crop never resizes it.
+    const size = canvas.width,
+      span = (extent * size) / 164,
+      edge = (size - span) / 2
+    ctx.setTransform(flip ? -1 : 1, 0, 0, 1, flip ? size : 0, 0)
+    ctx.clearRect(0, 0, size, size)
+    ctx.drawImage(image, frame * side, row * side, side, side, edge, edge, span, span)
+  }
+  function show(kind, reverse = false) {
+    const t = time()
+    action = { kind, reverse, start: t, duration: rest[kind]?.[2] ?? (kind === 'drag' ? 1150 : 400) }
+    lastInput = t
+    trail = []
+    if (kind === 'left' || kind === 'right' || kind === 'both') motion.lock()
+    schedule()
   }
   function render(t) {
-    animation = 0
-    arena.classList.toggle('paused', pause.checked || !gestures)
-    const dt = clamp((t - lastFrame) / 1000, 0.001, 0.05)
-    lastFrame = t
-    if (action && t - action.at >= action.duration) action = null
-    const dx = target.x - position.x,
-      dy = target.y - position.y
-    const moving = Math.hypot(dx, dy)
-    const follow = pause.checked || inside ? 1 : 1 - Math.exp(-dt * 10)
-    position = { x: position.x + dx * follow, y: position.y + dy * follow }
-    if (moving < 0.2) position = target
-    const stride = (moving * follow) / s
-    speed += (Math.min(600, stride / dt) - speed) * (1 - Math.exp(-dt * 16))
-    // Only input deltas steer the pal. Reversing its sprite must never
-    // change the next heading or move the hit point back and forth.
-    if (stride > 0.04 && !action) {
-      const direction = inside ? heading : Math.atan2(dx * 0.72, dy)
-      if (direction != null) {
-        const turn = Math.atan2(Math.sin(direction - yaw), Math.cos(direction - yaw))
-        yaw += turn * (1 - Math.exp(-dt * 21))
-        if (Math.abs(Math.sin(yaw)) > 0.1) mirror = Math.sin(yaw) < 0
-      }
-    }
-    if (t - lastInput > 440 && !inside && !action) {
-      mirror = false
-      yaw = 0.42
-    }
-    running = speed > (running ? 155 : 205)
-    phase = (phase + Math.min(dt * 4.2, stride / (running ? 72 : 40))) % 1
-    const walk = speed > 11 && t - lastInput < 800 && !pause.checked
-    let row,
-      frame,
-      flip = mirror
-    if (down?.drag || action?.kind === 'drag') {
-      row = down?.toy && down.toy.dataset.toy !== 'yarn' ? 24 : 17
-      frame = Math.floor(phase * 12)
-      if (action?.toy && action.toy !== 'yarn') row = 24
-      if (!down?.drag) frame = Math.floor(t / 50) % 12
-    } else if (action) {
-      const k = action.kind,
-        progress = clamp((t - action.at) / action.duration, 0, 0.999)
-      const reverse = k === 'roll' && action.reverse
-      const frames = k === 'roll' || k === 'love' ? 24 : 12
-      const index = Math.floor((reverse ? 1 - progress : progress) * (frames - 0.001))
-      row =
-        ({ left: 14, right: 15, both: 16, roll: 18, love: 20, stretch: 23 }[k] ?? 14) +
-        Math.floor(index / 12)
-      frame = index % 12
-    } else if (walk) {
-      row = (running ? 7 : 0) + Math.round((Math.acos(Math.cos(yaw)) / Math.PI) * 6)
-      frame = Math.floor(phase * 12)
-    } else if (!inside && (t - lastInput) % 23000 > 16600) {
-      const rest = (t - lastInput) % 23000
-      row = rest < 18000 ? 23 : 22
-      frame = rest < 18000 ? Math.floor(((rest - 16600) * 12) / 1400) : Math.floor(t / 220) % 12
-    }
-    const sheet = row >= 14 ? gestures : motion
-    if (row !== undefined && sheet && !pause.checked) draw(sheet, 12, row, frame, flip)
-    else {
-      const i = pause.checked ? 3 : Math.floor(t / 185) % 16
-      draw(idle, 4, Math.floor(i / 4), i % 4, flip)
-    }
-    // The paw offset follows turns independently of the pointer path.
-    // Keep it out of the stride calculation so it can't create extra steps.
-    const contact = (row === 17 ? 16 : 6) * (mirror ? -1 : 1)
-    const desired = inside ? contact : 0
-    offset += (desired - offset) * (pause.checked ? 1 : 1 - Math.exp(-dt * 28))
-    if (Math.abs(desired - offset) < 0.05) offset = desired
-    const pad = Math.min(42 * s, w * 0.22, h * 0.28)
-    const x = clamp(position.x - offset * s, pad, w - pad)
-    pal.style.transform = `translate3d(${x}px,${position.y}px,0) translate(-50%,-50%)`
-    if (trail.length && t - lastInput > 120) {
-      if (trail.length > 8 && !down && !action) {
-        let area = 0,
-          length = 0
-        for (let i = 0; i < trail.length; i++) {
-          const a = trail[i],
-            b = trail[(i + 1) % trail.length]
-          area += a.x * b.y - a.y * b.x
-          length += distance(a, b)
-        }
-        if (
-          length > 96 &&
-          distance(trail[0], trail.at(-1)) < length * 0.22 &&
-          Math.abs(area) * 2 * Math.PI > length * length * 0.55
-        )
-          show('love')
-      }
+    raf = 0
+    if (document.hidden) return
+    const dt = clamp((t - last) / 1000, 0.001, 0.05)
+    last = t
+    if (action && t - action.start >= action.duration) action = null
+    if (trail.length && t - lastInput >= 120) {
+      if (!action && !down && loop(trail)) show('love')
       trail = []
     }
-    if (!pause.checked || moving > 0.2)
-      schedule(action || walk || moving > 0.2 || offset !== desired || trail.length ? 0 : 140)
-  }
-  function point(e) {
-    const box = arena.getBoundingClientRect()
-    return { x: e.clientX - box.left, y: e.clientY - box.top }
-  }
-  function move(pt) {
-    if (lastPointer && distance(pt, lastPointer) > 0.75) {
-      heading = Math.atan2((pt.x - lastPointer.x) * 0.72, pt.y - lastPointer.y)
+    const dx = target.x - previous.x,
+      dy = target.y - previous.y
+    previous = target
+    const dist = Math.hypot(dx, dy)
+    const drag = down?.drag || action?.kind === 'drag'
+    const yarn = drag && (!down?.toy || down.toy.dataset.toy === 'yarn')
+    const held = down && !drag && t - down.t > 350
+    const still = t - lastInput
+    const compact = pal.id === 'puddle' || pal.id === 'biscuit'
+    const lock = !!((down && !drag) || (action && !drag))
+    const base = Number(size.value) / 100
+    const home = target.x < 64 * base ? -0.52 : 0.52
+    motion.step(dt, dx, dy, home, lock, compact)
+    const flip = motion.mirror
+    const fraction = motion.angle
+    const view = Math.round(fraction * 12)
+    const walking = motion.walking && !pause.checked
+    const u = action ? clamp((t - action.start) / action.duration, 0, 0.999) : 0
+    let reaction = action?.kind
+    if (pause.checked) reaction = 'idle'
+    else if (drag) {
+      const phase = down ? motion.phase : ((t - action.start) / 720) % 1
+      draw('grip', view + 13, (yarn ? 16 : 0) + Math.floor(phase * 16), 144, flip)
+      reaction = null
+    } else if (
+      held ||
+      reaction === 'left' ||
+      reaction === 'right' ||
+      (hovering && !action && !walking)
+    ) {
+      const tap = held || !action ? 6 : Math.floor(u * 16)
+      draw('grip', view, (reaction === 'right' ? 16 : 0) + tap, 144, flip)
+      reaction = null
+    } else if (!action) {
+      if (walking) {
+        const run = motion.blend >= 0.5 && files.run
+        draw(
+          run ? 'run' : 'walk',
+          Math.round(fraction * 18),
+          Math.floor(32 * motion.phase),
+          run ? 152 : 132,
+          flip,
+        )
+      } else if (active && (motion.turning || Math.abs(Math.cos(motion.yaw) - Math.cos(0.52)) > 0.06)) {
+        draw('walk', 19, Math.round(fraction * 18), 132, flip)
+      } else if (active && still > 15000) reaction = 'sleep'
+      else if (active && still > 9000) reaction = 'lie'
+      else if (active && still > 6500 && still < 7920) reaction = 'stretch'
+      else if (active && still > 4000) reaction = 'sit'
+      else reaction = 'idle'
     }
-    lastPointer = pt
-    inside = true
-    lastInput = now()
-    arena.classList.add('active')
-    dot.style.transform = `translate(${pt.x}px,${pt.y}px)`
-    const pad = Math.min(42 * s, w * 0.22, h * 0.28)
-    target = { x: clamp(pt.x, 0, w), y: clamp(pt.y - 30 * s, pad, h - pad) }
+    if (reaction === 'idle' && !active && files.idle) {
+      const i = pause.checked ? 3 : Math.floor(((t % 3000) * 16) / 3000)
+      draw('idle', Math.floor(i / 4), i % 4, 114, false)
+    } else if (reaction) {
+      const [row, frames, duration, extent] = rest[reaction]
+      let progress = action ? u : (t % duration) / duration
+      if (pause.checked) progress = 0.14
+      else if (reaction === 'lie') progress = clamp((still - 9000) / duration, 0, 0.999)
+      else if (reaction === 'stretch') progress = (still - 6500) / duration
+      else if (reaction === 'roll' && action.reverse) progress = 1 - u
+      const frame = Math.min(frames - 1, Math.floor(progress * frames))
+      draw('rest', row + Math.floor(frame / 16), frame % 16, extent, flip)
+    }
+
+    // The cursor is drawn by the OS. Aim the projected contact at that same
+    // point. A turn can spend only part of the actual pointer displacement
+    // on moving the torso, so coming to rest never produces a sideways slide.
+    const goal = active ? (hovering ? 0.76 : 1) : narrow ? 1.24 : Math.min(2.1, w / 520)
+    fit = pause.checked || !anchored ? goal : damp(fit, goal, goal < fit ? 21 : 14, dt)
+    if (Math.abs(fit - goal) < 0.002) fit = goal
+    const scale = base * fit
+    const joint = yarn ? 2 : 0
+    const sample = clamp(fraction * 12, 0, 12)
+    const a = pal.paws[Math.floor(sample)],
+      b = pal.paws[Math.ceil(sample)]
+    const axis = (i) => a[i] + (b[i] - a[i]) * (sample % 1)
+    const x = (flip ? -1 : 1) * axis(joint),
+      y = axis(joint + 1)
+    const shift = scale * Math.hypot(x - offsetX, y - offsetY)
+    const correction =
+      anchored && !drag
+        ? Math.min(
+            1,
+            Math.max(
+              (0.52 * dist) / Math.max(0.001, shift),
+              motion.turning && !walking && !lock ? 1 - Math.exp(-dt * 18) : 0,
+            ),
+          )
+        : 1
+    offsetX += (x - offsetX) * correction
+    offsetY += (y - offsetY) * correction
+    anchored = active
+    // Bank underneath the top edge, like the desktop overlay at the menu bar.
+    const upper = active ? clamp((92 - target.y / scale) / 88, 0, 1) : 0
+    const angleOffset =
+      (2.64 + 0.5 * clamp((80 - (w - target.x) / scale) / 70, 0, 1)) * upper * upper * (3 - 2 * upper)
+    const c = Math.cos(angleOffset),
+      s = Math.sin(angleOffset)
+    const cx = active ? target.x - scale * (offsetX * c - offsetY * s) : center.x
+    const cy = active ? target.y - scale * (offsetY * c + offsetX * s) : center.y
+    const half = canvas.width / 2
+    canvas.style.transform = `translate3d(${cx - half}px,${cy - half}px,0) rotate(${angleOffset}rad) scale(${(164 * scale) / canvas.width})`
+    if (!pause.checked) {
+      const hot =
+        action ||
+        walking ||
+        (active && still > 6500 && still < 7920) ||
+        motion.turning ||
+        trail.length ||
+        fit !== goal ||
+        motion.still < 0.15 ||
+        (down && !held && !drag)
+      schedule(hot ? 0 : active && motion.still < 1.1 ? 30 : active ? 60 : 150)
+    }
+  }
+  // A short, bounded stroke history is sufficient for shakes and loops.
+  function record(p, t) {
+    if (down || t < nextShake || pause.checked) return
+    if (trail.length && distance(trail.at(-1), p) < 2.25) return
+    trail.push({ ...p, t })
+    while (trail.length > 180 || t - trail[0].t > 2200) trail.shift()
+    if (action || trail.length < 5) return
+    let pivot = p,
+      ux = 0,
+      uy = 0,
+      length = 0,
+      changes = 0
+    for (let i = trail.length - 2; i >= 0 && t - trail[i].t < 560; i--) {
+      const q = trail[i],
+        dx = q.x - pivot.x,
+        dy = q.y - pivot.y,
+        d = Math.hypot(dx, dy)
+      if (d < 12) continue
+      if (dx * ux + dy * uy < -0.65 * d) changes++
+      ux = dx / d
+      uy = dy / d
+      length += d
+      pivot = q
+    }
+    if (changes >= 3 && length > 85) {
+      show(length > 350 ? 'dizzy' : 'gentle')
+      nextShake = t + action.duration + 250
+    }
+  }
+  function track(p, over) {
+    if (!active) {
+      previous = p
+      motion = new Motion()
+      anchored = false
+    }
+    active = true
+    target = p
+    lastInput = time()
+    hovering = over
     schedule()
   }
-  function pointerMove(e) {
-    if (pointer != null && pointer !== e.pointerId) return
+  function place(el, x, y, r) {
+    // Keep the install button and the picker reachable even on small screens.
+    const cta = $('.install .primary').getBoundingClientRect()
+    const dock = $('.dock').getBoundingClientRect()
+    if (x > dock.left - r && x < dock.right + r && y > dock.top + scrollY - r)
+      y = dock.top + scrollY - r - 8
+    if (
+      x > cta.left - r &&
+      x < cta.right + r &&
+      y > cta.top + scrollY - r &&
+      y < cta.bottom + scrollY + r
+    ) {
+      const side = x < w / 2 ? cta.left - r - 10 : cta.right + r + 10
+      if (side >= r && side <= w - r) x = side
+      else y = cta.bottom + scrollY + r + 10
+    }
+    el.style.left = (clamp(x, r, w - r) / w) * 100 + '%'
+    el.style.top = (clamp(y, r, pageH - r) / pageH) * 100 + '%'
+    el.classList.add('moved')
+  }
+  function move(e) {
+    if (!e.isPrimary || (down && down.id !== e.pointerId)) return
     const pt = point(e)
-    if (down && (down.drag || distance(pt, down) > 4)) {
+    if (down && (down.drag || distance(pt, down) > 5)) {
       down.drag = true
       action = null
       if (down.toy) {
-        place(down.toy, pt.x, pt.y, down.radius)
-        down.toy.classList.add('held')
+        const toy = down.toy
+        toy.classList.add('held', 'moved')
+        toy.classList.toggle('carrying', toy.dataset.toy === 'yarn' && !pause.checked && !!files.grip)
+        toy.style.transform = `translate3d(${e.pageX - down.originX}px,${e.pageY - down.originY}px,0)`
       }
-    } else if (!down && (!trail.length || distance(pt, trail.at(-1)) > 5)) {
-      trail.push({ ...pt, time: now() })
-      while (trail.length > 120 || now() - trail[0].time > 2200) trail.shift()
+    } else if (!down) {
+      if (action && ['gentle', 'dizzy', 'love'].includes(action.kind) && distance(pt, target) > 6)
+        action = null
+      record(pt, time())
     }
-    move(pt)
+    if (
+      !down &&
+      action &&
+      time() - action.start > 140 &&
+      distance(pt, target) > 3 &&
+      ['left', 'right', 'both'].includes(action.kind)
+    )
+      action = null
+    track(pt, !down?.drag && !!e.target.closest(interactive))
   }
   function leave() {
     if (down) return
-    inside = false
-    lastPointer = heading = null
-    arena.classList.remove('active')
+    load('idle')
+    active = hovering = anchored = false
+    action = null
     trail = []
-    lastInput = now()
-    target = center()
+    motion = new Motion()
+    previous = target = center
     schedule()
   }
   function release(e) {
-    if (e.pointerId !== pointer) return
-    if (down?.toy) {
-      const toy = down.toy
-      toy.classList.remove('held')
-      // Preserve a handle to pick the toy up again after a drop on the dock.
-      const box = arena.getBoundingClientRect(),
-        bar = dock.getBoundingClientRect()
-      const x = toy.offsetLeft,
-        y = toy.offsetTop,
-        r = down.radius
-      if (down.drag && Math.abs(x - w / 2) < bar.width / 2 + r && y + r > bar.top - box.top)
-        place(toy, x, bar.top - box.top - r - 5, r)
+    if (!down || e.pointerId !== down.id) return
+    const { toy, drag, r } = down
+    down = null
+    if (toy && drag) {
+      place(toy, e.pageX, e.pageY, r)
+      toy.classList.remove('held', 'carrying')
+      toy.style.transform = ''
     }
-    down = pointer = null
-    if (e.pointerType === 'touch' || !arena.matches(':hover')) leave()
-    schedule()
+    if (
+      e.pointerType === 'touch' ||
+      e.type === 'pointercancel' ||
+      e.clientX < 0 ||
+      e.clientY < 0 ||
+      e.clientX >= w ||
+      e.clientY >= h
+    )
+      leave()
+    else schedule()
   }
-  arena.addEventListener('pointermove', pointerMove)
-  arena.addEventListener('pointerleave', leave)
-  arena.addEventListener('pointerdown', (e) => {
-    if (!e.isPrimary || down) return
-    e.preventDefault()
-    pointer = e.pointerId
-    arena.setPointerCapture(pointer)
+  function press(e) {
+    if (!e.isPrimary || down || e.button > 2) return
     const pt = point(e)
     const toy = e.target.closest('.toy')
-    down = { ...pt, toy, radius: toy?.offsetWidth / 2 }
-    trail = []
-    move(pt)
-    show(['left', 'both', 'right'][e.button] || 'left')
+    const control = e.target.closest(interactive)
+    // Only a toy or an empty stretch of page owns a drag. Keep links,
+    // dialogs, selection, keyboard focus and form controls native.
+    if (!control && e.button === 0) {
+      down = { id: e.pointerId, ...pt, t: time(), toy, r: toy?.offsetWidth / 2 }
+      if (toy) {
+        down.originX = toy.offsetLeft
+        down.originY = toy.offsetTop
+      }
+      e.target.setPointerCapture(e.pointerId)
+    }
+    track(pt, !!control)
+    show(['left', 'both', 'right'][e.button])
     if (sparks.checked && !pause.checked) {
       const hit = document.createElement('i')
       hit.className = 'hit'
       hit.style.left = pt.x + 'px'
       hit.style.top = pt.y + 'px'
-      arena.append(hit)
+      layer.append(hit)
       setTimeout(() => hit.remove(), 390)
     }
-  })
+  }
+  function reset() {
+    for (const toy of arena.querySelectorAll('.toy')) {
+      toy.removeAttribute('style')
+      toy.classList.remove('held', 'moved', 'carrying')
+    }
+    down = action = null
+    trail = []
+    schedule()
+  }
+  document.addEventListener('pointermove', move, { passive: true })
+  document.addEventListener('pointerdown', press, { passive: true })
+  root.addEventListener('pointerleave', leave)
   for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'])
-    arena.addEventListener(event, release)
-  arena.addEventListener('contextmenu', (e) => e.preventDefault())
-  arena.addEventListener(
+    document.addEventListener(event, release)
+  document.addEventListener('auxclick', (e) => {
+    if (e.button === 1 && !e.target.closest(interactive)) e.preventDefault()
+  })
+  document.addEventListener('contextmenu', (e) => {
+    if (!e.target.closest(interactive)) e.preventDefault()
+  })
+  document.addEventListener(
     'wheel',
     (e) => {
-      if (e.ctrlKey || !e.deltaY || pause.checked) return
-      if (document.documentElement.scrollHeight <= innerHeight) e.preventDefault()
-      if (action?.kind !== 'roll' || now() - action.at > 530) {
-        show('roll')
-        action.reverse = e.deltaY < 0
-      }
+      if (
+        !e.ctrlKey &&
+        e.deltaY &&
+        !pause.checked &&
+        !down &&
+        !e.target.closest('dialog') &&
+        (action?.kind !== 'roll' || action.reverse !== e.deltaY < 0 || time() - action.start > 540)
+      )
+        show('roll', e.deltaY < 0)
     },
-    { passive: false },
+    { passive: true },
   )
-  arena.addEventListener('keydown', (e) => {
+  document.addEventListener('keydown', (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.target.closest(interactive)) return
+    const item = e.target.closest('.toy')
     const v = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key]
     if (v) {
       e.preventDefault()
-      const item = e.target.closest('.toy')
-      const at = item ? { x: item.offsetLeft, y: item.offsetTop } : (lastPointer ?? center())
+      const at = item ? { x: item.offsetLeft, y: item.offsetTop - scrollY } : target
       const pt = { x: clamp(at.x + v[0] * 18, 0, w), y: clamp(at.y + v[1] * 18, 0, h) }
-      if (item) {
-        place(item, pt.x, pt.y)
-        show('drag', 250)
-        action.toy = item.dataset.toy
-      }
-      move(pt)
-    }
-    if ([' ', 'Enter', 'h', 'r'].includes(e.key)) {
+      if (item) place(item, pt.x, pt.y + scrollY, item.offsetWidth / 2)
+      track(pt, false)
+    } else if ([' ', 'Enter', 'h', 'r'].includes(e.key)) {
       e.preventDefault()
       show(e.key === 'h' ? 'love' : e.key === 'r' ? 'roll' : 'left')
-    }
-    if (e.key === 'Escape') leave()
+    } else if (e.key === 'Escape') leave()
   })
-  arena.addEventListener('focusout', leave)
-  size.oninput = resize
-  mode.onchange = () => (arena.dataset.mode = mode.value)
+  size.oninput = () => schedule()
+  mode.onchange = () => (root.dataset.mode = mode.value)
   pause.onchange = () => {
-    if (!pause.checked) loadMotion?.()
+    loadMotion()
     schedule()
   }
   reduced.onchange = () => {
     pause.checked = reduced.matches
     pause.onchange()
   }
+  // A modal lives in the browser's top layer. Move only the click-through
+  // canvas into it, never the active form elements or the toy layer.
+  const syncLayer = () => {
+    const dialog = $('dialog[open]')
+    if (!dialog) hovering = false
+    ;(dialog || $('main')).append(layer)
+    schedule()
+  }
+  const observer = new MutationObserver(syncLayer)
+  for (const dialog of document.querySelectorAll('dialog'))
+    observer.observe(dialog, { attributes: true, attributeFilter: ['open'] })
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) schedule()
+    if (document.hidden) {
+      cancelAnimationFrame(raf)
+      raf = 0
+      clearTimeout(timer)
+    } else schedule()
   })
+  // After a touch scroll the initial illustration stays with its content.
+  window.addEventListener(
+    'scroll',
+    () => {
+      if (!active && narrow) {
+        center.y = pageH * 0.714 - scrollY
+        schedule()
+      }
+    },
+    { passive: true },
+  )
+  window.addEventListener('blur', () => {
+    if (down?.toy) {
+      down.toy.classList.remove('held', 'carrying')
+      down.toy.style.transform = ''
+    }
+    down = null
+    leave()
+  })
+  window.addEventListener('resize', resize)
   new ResizeObserver(resize).observe(arena)
   resize()
   return { show, select, reset }

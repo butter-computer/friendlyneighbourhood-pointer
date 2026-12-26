@@ -1,33 +1,10 @@
-import { icon, toy, arrow } from './art.js'
-import { playground } from './play.js'
+import { icon, toy, arrow } from './art.js?v=pawsy3'
+import { playground } from './play.js?v=pawsy3'
 
 const repo = 'https://github.com/butter-computer/friendlyneighbourhood-pointer'
 const prompt = `Install Friendly Neighbourhood Pointer on my Mac from ${repo}. Follow agentinstall.md, explain any permission prompts and verify that the high-five cat opens the menu bar picker.`
-const concepts = {
-  pawsy: {
-    name: 'Pawsy',
-    pal: 'soot',
-    title: 'A little pal<br>for your <em>cursor.</em>',
-    toys: ['fish', 'yarn', 'star'],
-  },
-  mallow: {
-    name: 'Mallow',
-    pal: 'bunny-2',
-    title: 'Bring your cursor to life.',
-    toys: ['folder', 'flower', 'yarn'],
-  },
-  nuzzle: {
-    name: 'Nuzzle',
-    pal: 'dex-092',
-    title: 'Meet your<br><em>night shift.</em>',
-    toys: ['moon', 'saturn', 'star'],
-  },
-}
-const key = new URLSearchParams(location.search).get('style')
-const theme = Object.hasOwn(concepts, key) ? key : 'pawsy'
-const { name, pal, title, toys } = concepts[theme]
-const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
-const list = await fetch('./assets/pals/pals.json').then((r) => r.json())
+const toys = ['fish', 'yarn', 'star', 'folder', 'flower']
+const list = await fetch('./assets/pals/pals.json?v=pawsy3').then((r) => r.json())
 const order = [
   'soot',
   'dex-133',
@@ -57,33 +34,26 @@ const gestures = [
   ['roll', 'Scroll to roll', 'roll'],
   ['love', 'Circle for love', 'love'],
 ]
-document.title = name + ' · Pointer Pals for Mac'
-document.body.className = theme
 document.body.innerHTML = `
-<div class="world" aria-hidden="true"></div>
 <header>
-  <div class="brand"><img src="assets/cat.svg" width="43" height="38" alt="">${name}</div>
+  <div class="brand"><img src="assets/cat.svg" width="43" height="38" alt="">Pawsy</div>
   <a class="git" href="${repo}" target="_blank" rel="noopener" aria-label="GitHub">${icon('github')}</a>
 </header>
 <main>
   <section class="intro">
-    <h1>${title}</h1>
-    <p>${theme === 'mallow' ? 'Pick one of 14 tiny pals to follow your pointer across your Mac.' : 'Choose from 14 tiny companions that follow your mouse, tap when you click, and nap when you stop.'}</p>
+    <h1>A little pal<br>for your <em>cursor.</em></h1>
+    <p>Choose from 14 tiny companions that follow your mouse, tap when you click, and nap when you stop.</p>
     <div class="install"><button class="primary" data-open="install">${icon('paw')} Install for Mac ${icon('right')}</button>
       <span>Free · macOS 14+</span>
     </div>
   </section>
-  <section class="demo" aria-label="Interactive preview">
-    <div class="arena" tabindex="0" role="group" aria-label="Play with your pal. Use arrow keys to move, Space to tap, R to roll or H for hearts.">
-      <div class="pattern" aria-hidden="true"></div>
-      <div class="cue" aria-hidden="true"><span>Move your mouse!</span>${arrow}</div>
-      ${toys.map((t, i) => `<button class="toy toy${i}" data-toy="${t}" aria-label="Move ${t}" title="Drag me or use the arrow keys">${toy(t)}</button>`).join('')}
-      <div class="pal"><canvas width="512" height="512" aria-hidden="true"></canvas></div>
-      <svg class="cursor" aria-hidden="true" viewBox="0 0 36 41"><path d="M4 4 31 23l-13 2-7 12Z" fill="#fffdf9" stroke="#23222b" stroke-width="3.5" stroke-linejoin="round"/></svg>
-      <i class="dot"></i>
-    </div>
-    <div class="tools"><button data-open="settings" title="Preview settings" aria-label="Preview settings">${icon('settings')}</button><button title="Reset playground" aria-label="Reset playground" id="reset">${icon('reset')}</button></div>
-    <div class="dock" aria-label="Choose a pal">
+  <div class="arena" role="group" aria-label="Play anywhere. Use arrow keys to move toys, Space to tap, R to roll or H for hearts.">
+    ${toys.map((t) => `<button class="toy" data-toy="${t}" aria-label="Move ${t}">${toy(t)}${t === 'yarn' ? `<span class="cue" aria-hidden="true">Drag me!${arrow}</span>` : ''}</button>`).join('')}
+  </div>
+  <div class="overlay" aria-hidden="true"><canvas class="pal" width="256" height="256"></canvas></div>
+</main>
+<footer>
+  <div class="dock" aria-label="Choose a pal">
       ${order
         .slice(0, 5)
         .map(
@@ -92,20 +62,9 @@ document.body.innerHTML = `
         )
         .join('')}
       <button class="all" data-open="catalog" aria-label="All 14 pals">${icon('grid')}<span>All 14</span></button>
+    <div class="tools"><button data-open="settings" title="Settings" aria-label="Preview settings">${icon('settings')}</button><button title="Reset toys" aria-label="Reset playground" id="reset">${icon('reset')}</button></div>
     </div>
-  </section>
-</main>
-<footer><div class="actions" aria-label="Preview a gesture">${gestures.map(([i, t, k]) => `<button data-gesture="${k}">${icon(i)}${t}</button>`).join('')}</div>
-${
-  local
-    ? `<nav class="concepts" aria-label="Compare local concepts">${Object.entries(concepts)
-        .map(
-          ([id, c]) =>
-            `<a href="?style=${id}" ${id === theme ? 'aria-current="page"' : ''}>${c.name}</a>`,
-        )
-        .join('')}</nav>`
-    : ''
-}
+  <div class="actions" aria-label="Preview a gesture">${gestures.map(([i, t, k]) => `<button data-gesture="${k}">${icon(i)}${t}</button>`).join('')}</div>
 </footer>
 <dialog id="catalog" aria-labelledby="catalogTitle">${close}<h2 id="catalogTitle">Pick a pal</h2><div class="choices">${order.map((id) => `<button data-pal="${id}">${thumb(id)}${find(id).name}</button>`).join('')}</div></dialog>
 <dialog id="install" aria-labelledby="installTitle">${close}
@@ -117,7 +76,7 @@ ${
   <a class="manual" href="${repo}#install" target="_blank" rel="noopener">Install manually on GitHub ${icon('arrow')}</a>
 </dialog>
 <dialog id="settings" aria-labelledby="settingsTitle">${close}<h2 id="settingsTitle">Preview settings</h2>
-<label>Pal size <input id="size" type="range" min="28" max="100" value="72"></label>
+<label>Pal size <input id="size" type="range" min="28" max="100" value="100"></label>
 <label>Pointer <select id="mode"><option value="dot">Dot</option><option value="normal">Normal</option><option value="off">Pal only</option></select></label>
 <label>Click feedback <input type="checkbox" checked id="sparks"></label>
 <label>Pause animations <input type="checkbox" id="pause"></label>
@@ -128,7 +87,7 @@ const $ = (s) => document.querySelector(s)
 const play = playground($('.arena'))
 function choose(id) {
   const member = find(id)
-  play.select(id)
+  play.select(member)
   const extra = !order.slice(0, 5).includes(id)
   $('.all').innerHTML = extra ? thumb(id) : icon('grid') + '<span>All 14</span>'
   $('.all').classList.toggle('extra', extra)
@@ -138,7 +97,7 @@ function choose(id) {
   $('#notice').textContent = member.name + ' selected'
   $('#catalog').close()
 }
-choose(pal)
+choose('soot')
 document.addEventListener('click', async (e) => {
   const button = e.target.closest('button')
   if (e.target.matches('dialog')) {
@@ -154,11 +113,7 @@ document.addEventListener('click', async (e) => {
   }
   if (button.matches('.close')) button.closest('dialog').close()
   if (pal) choose(pal)
-  if (gesture) {
-    play.show(gesture)
-    if (!$('.arena').matches(':focus') && innerWidth < 800)
-      $('.arena').scrollIntoView({ block: 'nearest' })
-  }
+  if (gesture) play.show(gesture)
   if (button.id === 'reset') play.reset()
   if (button.hasAttribute('data-copy')) {
     try {

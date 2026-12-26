@@ -1,68 +1,102 @@
 import AppKit
 
-// Render with the shipping rigs. Rows 0–6 and 7–13 sweep front to back.
-// The browser mirrors these views for the left half of the compass.
+// Render with the shipping rigs. The browser mirrors the 0...pi views.
+// Each sheet stays within a 4096px GPU texture, even on mobile.
 let out = CommandLine.arguments[1]
-let names = catalog.map { ["id":$0.id, "name":$0.name] }
-try JSONSerialization.data(withJSONObject:names,options:[.sortedKeys]).write(to:URL(fileURLWithPath:out+"/pals.json"))
-
-func draw(_ pal:Pal,_ pen:Pen,_ pose:Pose,_ x:Int,_ y:Int,_ size:Int,_ extent:Double) {
-    let k = Double(size)/extent
-    pen.group(Double(x)+Double(size)/2,Double(y)+Double(size)/2,0,k,k) { pal.draw(pen,pose) }
+func draw(_ pal: Pal, _ pen: Pen, _ pose: Pose, _ x: Int, _ y: Int, _ side: Int, _ extent: Double) {
+    let k = Double(side) / extent
+    pen.group(Double(x) + Double(side)/2, Double(y) + Double(side)/2, 0, k, k) {
+        pal.draw(pen, pose)
+    }
 }
 
-func frame(_ row:Int,_ index:Int) -> Pose {
-    let phase = Double(index)/12
-    if row<14 {
-        let angle = Double(row%7)*Double.pi/6
-        return .sample(row<7 ? .walk:.run,phase,angle:angle)
+func sheet(_ pal: Pal, _ suffix: String, _ side: Int, _ columns: Int, _ rows: Int,
+           _ pose: (Int, Int) -> (Pose, Double)) {
+    autoreleasepool {
+        writePNG(bitmap(side * columns, side * rows) { pen in
+            for y in 0..<rows {
+                for x in 0..<columns {
+                    let (sample, extent) = pose(x, y)
+                    draw(pal, pen, sample, x * side, y * side, side, extent)
+                }
+            }
+        }, out + "/" + pal.id + "-" + suffix + ".png")
     }
-    if row == 24 {
-        // The page places the dragged toy on top of this extended paw.
-        var pose = Pose.sample(.walk, phase, angle: 0.82)
-        pose.action = .drag
-        pose.reach = Reach(x: 6, y: 30, amount: 1)
-        return pose
-    }
-    var a = Pose.sample([Action.left,.right,.both,.drag,.scroll,.scroll,.idle,.idle,.sleep,.stretch][row-14],phase,angle:0.44)
-    if row==18 || row==19 { a = .sample(.scroll,(Double(row-18)+phase)/2,angle:0.62) }
-    if row==20 || row==21 { a.love = (Double(row-20)+phase)/2 }
-    if row==17 {
-        a = .sample(.walk,phase,angle:0.82)
-        a.action = .drag
-        a.carry = Carry(kind:.yarn,lift:1,sway:0,beat:0,side:1,rotation:phase*2*Double.pi)
-    }
-    if (14...17).contains(row) {
-        let reach = row==17 ? 1:min(1,min(phase,1-phase)*5)
-        a.reach=Reach(x: row == 17 ? 16 : 6, y: 30, amount: reach)
-    }
-    return a
 }
+
 writePNG(bitmap(144*7,144*2) { pen in
     for (i,pal) in catalog.enumerated() {
         draw(pal,pen,.sample(.idle,0.22,angle:0.34),(i%7)*144,(i/7)*144,144,103)
     }
 },out+"/picker.png")
+
+// Static gesture timelines match Action.duration. The browser chooses the
+// frame from elapsed time, independently of the display refresh rate.
+let reactions: [(Action, Int)] = [(.idle,3), (.sit,2), (.lieDown,2), (.sleep,2), (.stretch,2),
+                                  (.idle,3), (.scroll,3), (.gentle,2), (.dizzy,3), (.both,1), (.hold,1)]
+var members = [[String: Any]]()
 for pal in catalog {
-    autoreleasepool {
-        writePNG(bitmap(384*4,384*4) { pen in
-            for i in 0..<16 {
-                draw(pal,pen,.sample(.idle,Double(i)/16,angle:0.42),(i%4)*384,(i/4)*384,384,114)
-            }
-        },out+"/"+pal.id+"-idle.png")
-        // Motion is often viewed at speed. Keep the gestures sharper for
-        // close inspection without decoding hundreds of full-size frames.
-        for (suffix, side, rows) in [("", 192, 0..<14), ("-actions", 288, 14..<25)] {
-            writePNG(bitmap(side * 12, side * rows.count) { pen in
-                for row in rows {
-                    for i in 0..<12 {
-                        // Side-on sprints and hearts need space beyond the body.
-                        let wide = (9...11).contains(row) || (20...21).contains(row)
-                        draw(pal, pen, frame(row, i), i * side, (row - rows.lowerBound) * side,
-                             side, wide ? 152 : 124)
-                    }
-                }
-            }, out + "/" + pal.id + suffix + ".png")
+    let screen = CGRect(x:0,y:0,width:1000,height:1000)
+    let point = CGPoint(x:500,y:500)
+    func anchor(_ pose: Pose) -> PointerAnchor {
+        PointerAnchor(point, screen, 1, pal:pal, pose:pose, balanced:true)
+    }
+    func contact(_ pose: Pose) -> Reach {
+        let a = anchor(pose)
+        let compact = ["biscuit","puddle","dex-025"].contains(pal.id)
+        let f = compact ? 8.0 : 13.0
+        let h = compact && pal.id != "biscuit" ? 17.0 : 27.0
+        let score = (a.x-f*pose.dx)*pose.dy - 0.30*(a.y-h-0.30*f*pose.dy)*pose.dx
+        return Reach(x:a.x,y:a.y,amount:1,facing:score < 0 ? -1:1)
+    }
+    func grip(_ row: Int, _ phase: Double, _ yarn: Bool) -> Pose {
+        var a = Pose.sample(.drag,phase,angle:Double(row) * .pi/12)
+        let side = contact(a).side
+        if yarn {
+            a.carry = Carry(kind:.yarn,lift:1,sway:0,beat:0,side:side,rotation:phase * 2 * .pi)
         }
+        let goal = anchor(a)
+        a.reach = Reach(x:goal.x,y:goal.y,amount:1,facing:side)
+        return a
+    }
+    let paws = (0...12).map { i in
+        let a = grip(i,0,false).reach!, b = grip(i,0,true).reach!
+        return [a.x,a.y,b.x,b.y].map { ($0*100).rounded()/100 }
+    }
+    members.append(["id":pal.id,"name":pal.name,"paws":paws])
+    // Larger idle artwork is shown before the first pointer event.
+    sheet(pal, "idle", 384, 4, 4) { x, y in
+        return (.sample(.idle,Double(y*4+x)/16,angle:0.42),114)
+    }
+    sheet(pal, "walk", 120, 32, 20) { x, y in
+        if y == 19 { return (.sample(.idle,0.22,angle:Double(min(x,18)) * .pi/18),132) }
+        return (.sample(.walk,Double(x)/32,angle:Double(y) * .pi/18),132)
+    }
+    sheet(pal, "run", 120, 32, 19) { x, y in
+        return (.sample(.run,Double(x)/32,angle:Double(y) * .pi/18),152)
+    }
+    sheet(pal, "grip", 124, 32, 26) { x, y in
+        let u = Double(x%16)/16
+        if y >= 13 { return (grip(y-13,u,x>=16),144) }
+        var a = Pose.sample(x<16 ? .left:.right,u,angle:Double(y) * .pi/12)
+        let target = contact(a)
+        a.reach = Reach(x:target.x, y:target.y, amount:min(1,min(u,1-u)*5), facing:target.side)
+        return (a,144)
+    }
+    sheet(pal, "rest", 164, 16, 24) { x, y in
+        var start = 0
+        for (i,slot) in reactions.enumerated() {
+            if y < start+slot.1 {
+                let u = Double((y-start)*16+x)/Double(slot.1*16)
+                var a = Pose.sample(slot.0,u,angle:0.52)
+                if i == 5 { a.love = u }
+                if y >= 22 { a.reach = contact(a) }
+                return (a, i == 5 || i == 8 ? 164:136)
+            }
+            start += slot.1
+        }
+        fatalError("Missing timeline")
     }
 }
+try JSONSerialization.data(withJSONObject:members,options:[.sortedKeys])
+    .write(to:URL(fileURLWithPath:out+"/pals.json"))

@@ -30,8 +30,6 @@ const art = {
   star: `<path d="M41 12q9-21 18 0l9 20 22 2q18 3 3 17L76 66l5 20q3 18-13 10L50 85 30 96q-15 7-10-10l4-21L8 50q-14-13 3-16l22-2Z" fill="#ffce50" stroke="#df9037" stroke-width="3"/><path d="m19 42 19-2 7-16" fill="none" stroke="#ffed9e" stroke-width="5"/><path d="M40 53v5m20-5v5" stroke="#6f392b" stroke-width="6"/>`,
   folder: `<path d="M6 30Q5 20 14 20h24l10 9h39q8 0 7 9v37q0 8-9 8H14q-8 0-8-9Z" fill="#267dc9" stroke="#15589d" stroke-width="3"/><path d="M10 34h80v33H10Z" fill="#f7fbff"/><path d="M3 41q-1-4 5-4h84q6 0 5 5l-4 37q0 5-6 5H14q-7 0-7-6Z" fill="#76caff" stroke="#3398e6" stroke-width="2"/><path d="M49 70q-21-14-10-19 6-3 10 4 10-13 15-1 2 6-15 16" fill="#cff5ff"/>`,
   flower: `<g fill="#fffef4" stroke="#f6d9b9" stroke-width="1.4">${Array.from({ length: 8 }, (_, i) => `<ellipse cx="50" cy="25" rx="12" ry="22" transform="rotate(${i * 45} 50 50)"/>`).join('')}</g><circle cx="50" cy="50" r="20" fill="#ffbe38"/><path stroke="#482e31" stroke-width="4" d="M44 48v4m12-4v4"/>`,
-  moon: `<path d="M77 11C25-12-16 48 22 83c28 26 68 6 74-21-42 27-61-31-19-51" fill="#ffdf85" stroke="#ecb757" stroke-width="3"/><path d="M20 47q6 9 12 0" stroke="#33234e" stroke-width="4" fill="none"/>`,
-  saturn: `<circle cx="51" cy="49" r="33" fill="#ec95cc" stroke="#aa5fa3" stroke-width="2"/><path d="M20 45C-70 110 166 28 80 31" fill="none" stroke="#ffdca7" stroke-width="6"/><path d="M37 28q6-6 17-5" stroke="#ffd4ed" stroke-width="4" fill="none"/>`,
 }
 export const toy = (name) =>
   `<svg viewBox="0 0 100 100" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${art[name]}</svg>`
