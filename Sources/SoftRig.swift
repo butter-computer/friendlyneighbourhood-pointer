@@ -71,6 +71,7 @@ final class Scene {
             floorAxis = V(0,1,0)
         }
         shapes.reserveCapacity(90)
+        surface.reserveCapacity(32)
     }
     // Use the lowest supporting paw, hip, shoulder or cheek as the floor
     // contact. A narrow smooth minimum softens the handoff between joints.
@@ -574,13 +575,17 @@ private struct Silhouette {
         guard left<right && top<bottom else { return }
         // Each grid edge has one shared index. Trace each loop once, including
         // negative space between the tucked paws and the chest.
-        var next = [Int32](repeating:-1,count:2*n*n)
+        // An edge ID fits in 15 bits even at the far corner of the grid.
+        var next = [Int16](repeating:-1,count:2*n*(bottom+2))
         var first = [Int](); first.reserveCapacity(240)
-        func link(_ from:Int,_ to:Int) { next[from] = Int32(to); first.append(from) }
+        func link(_ from:Int,_ to:Int) { next[from] = Int16(to); first.append(from) }
         for y in top-1...bottom {
+            var b = field[y*n+left-1]<0, c = field[(y+1)*n+left-1]<0
             for x in left-1...right {
                 let k = y*n+x
-                let a = field[k]<0, b = field[k+1]<0, c = field[k+n+1]<0, d = field[k+n]<0
+                let a = b, d = c
+                b = field[k+1]<0
+                c = field[k+n+1]<0
                 if a==b && b==c && c==d { continue }
                 let north = 2*k, west = north+1, east = west+2, south = north+2*n
                 switch (a ? 1:0)+(b ? 2:0)+(c ? 4:0)+(d ? 8:0) {
@@ -610,15 +615,17 @@ private struct Silhouette {
         let ctx = pen.c
         ctx.beginPath()
         for edge in first where next[edge]>=0 {
-            var last = point(edge), cur = Int(next[edge])
-            var mid = (last+point(cur))*0.5
+            var cur = Int(next[edge])
+            var last = point(cur)
+            var mid = (point(edge)+last)*0.5
             ctx.move(to:.init(x:mid.x,y:mid.y))
             while cur>=0 && next[cur]>=0 {
                 let ix = Int(next[cur])
                 next[cur] = -1
-                last = point(cur)
-                mid = (last+point(ix))*0.5
+                let following = point(ix)
+                mid = (last+following)*0.5
                 ctx.addQuadCurve(to:.init(x:mid.x,y:mid.y),control:.init(x:last.x,y:last.y))
+                last = following
                 cur = ix
             }
             ctx.closePath()

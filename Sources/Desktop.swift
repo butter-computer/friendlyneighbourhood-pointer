@@ -84,6 +84,7 @@ final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopove
     private let targets = TargetProbe()
     private var reachPhase = 0.0
     private var menuFit = MenuFit()
+    private var lastPoint:CGPoint?
     private var lastPaint = 0.0, lastFrame = CGRect.zero, menuOpen = false
     private var now:Double { ProcessInfo.processInfo.systemUptime }
     @Published var index = 0 { didSet { defaults.set(pal.id,forKey:"pal"); motion = Motion(); response = PointerResponse(); ground = GroundTrack(); redraw() } }
@@ -180,12 +181,23 @@ final class Desktop: NSObject, NSApplicationDelegate, ObservableObject, NSPopove
     private func tick(testTarget: Bool = false, testPoint: CGPoint? = nil) {
         guard sessionActive, !menuOpen, !picker.isShown else { return }
         let pos = testPoint ?? NSEvent.mouseLocation, t = now
-        let screen = NSScreen.screens.first(where:{ $0.frame.contains(pos) }) ?? NSScreen.main
+        // Idle painting already runs at 30 Hz. On the intervening ticks,
+        // avoid screen enumeration, cursor inspection and rig updates. Never
+        // defer a new pointer sample, gesture, reach or menu transition.
+        if !testing, pos==lastPoint, t-lastPaint<0.031, reachPhase==0,
+           overlay.menuScale==1, overlay.pose.love==nil, overlay.pose.t>0.7,
+           overlay.pose.action==motion.action, [.idle,.sit,.sleep,.lieDown].contains(motion.action) {
+            if pointerMode != .normal { pointer.hide(now:t) }
+            return
+        }
+        lastPoint=pos
+        let screens=NSScreen.screens
+        let screen = screens.first(where:{ $0.frame.contains(pos) }) ?? NSScreen.main
         guard let area = screen?.frame else { suspendPointer(); return }
         let width = (size*1.6).rounded(.up)
         let displayPoint = tracking.update(pos,t)
         let held = !testing && NSEvent.pressedMouseButtons&1 != 0
-        let hover = testing ? testTarget : targets.active(pos,now:t,screenTop:NSScreen.screens.first?.frame.maxY ?? 0)
+        let hover = testing ? testTarget : targets.active(pos,now:t,screenTop:screens.first?.frame.maxY ?? 0)
         let barHeight = min(44,area.maxY-(screen?.visibleFrame.maxY ?? area.maxY))
         let onBar = pos.y >= area.maxY-max(2,barHeight)
         let factor = menuFit.update(!testing && (onBar || targets.overMenu),t)
