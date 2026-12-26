@@ -3,11 +3,12 @@ import AppKit
 // Positions are in drawing units, with y pointing down. The contact point is
 // determined by the display, anatomy and locomotion, never by a hover or tap.
 struct PointerAnchor {
-    let center:CGPoint
+    let center,tracked:CGPoint
     let x,y,tilt,restAngle:Double
     private let paw:Double
     init(_ point:CGPoint,_ screen:CGRect,_ scale:Double,pal:Pal,movement:Double = 0,pose:Pose? = nil) {
         func ease(_ v:Double)->Double { let u = max(0,min(1,v)); return u*u*(3-2*u) }
+        tracked = point
         let left = (point.x-screen.minX)/scale
         let top = (screen.maxY-point.y)/scale
         let side = 2*ease((left-32)/85)-1
@@ -73,7 +74,10 @@ struct PointerAnchor {
 // Feed the displayed center back into the stride instead of guessing a
 // cadence from mouse velocity. The pointer and its hit test stay untouched.
 struct GroundTrack {
-    private var previous:CGPoint?
+    private var previous:PointerAnchor?
+    private var speed = 0.0, cadence = 0.0, length = 0.0
+    private var sprinting = false
+    private var dwell = 0.0
     private var last = 0.0
     private var cycle = 0.0
     private var pace = 0.0
@@ -84,15 +88,32 @@ struct GroundTrack {
 
     mutating func apply(_ pose:inout Pose,_ anchor:PointerAnchor,scale:Double,pal:Pal) {
         let dt = pose.time-last
-        defer { previous = anchor.center; last = pose.time }
+        defer { previous = anchor; last = pose.time }
         guard var tr = pose.travel else { return }
         guard let previous, dt>0, dt<0.16 else {
-            cycle = tr.cycle; pace = 0; run = 0; travel = 0; effort = 0; crossStep = 0
+            self = GroundTrack()
+            cycle = tr.cycle
             return
         }
         let walking = pose.action == .walk || pose.action == .run || pose.action == .drag
-        let dx = (anchor.center.x-previous.x)/scale
-        let dy = (previous.y-anchor.center.y)/scale
+        // A step across the screen has the same intent in any direction.
+        // Ignore motion caused by banking, changing size or turning in place.
+        let pointer = walking ? hypot(anchor.tracked.x-previous.tracked.x,anchor.tracked.y-previous.tracked.y):0
+        let instant = min(560,pointer/dt)
+        speed += (instant-speed)*(1-exp(-dt*12))
+        // Different thresholds and a short dwell absorb uneven mouse packets.
+        // Once committed, complete the transition on the same stride clock.
+        let change = sprinting ? speed<145 : speed>230
+        dwell = change ? dwell+dt:0
+        if dwell >= (sprinting ? 0.095:0.065) {
+            sprinting.toggle()
+            dwell = 0
+        }
+        if pose.action == .walk || pose.action == .run {
+            pose.action = sprinting ? .run:.walk
+        }
+        let dx = (anchor.center.x-previous.center.x)/scale
+        let dy = (previous.center.y-anchor.center.y)/scale
         // The camera compresses the floor's depth axis. Avoid advancing a
         // full stride when an in-place turn swings the body around its paw.
         let side = cos(anchor.tilt)*dx+sin(anchor.tilt)*dy
@@ -101,8 +122,8 @@ struct GroundTrack {
         let plane = walking ? hypot(dx,dy):0
         // Measure the travel gate in screen points so a tiny vertical
         // correction cannot become a full stride when unprojected.
-        travel = min(18,travel*exp(-6*dt)+plane*scale)
-        let intent = min(1,max(0,(travel-2.5)/4.5))
+        travel = min(18,travel*exp(-6*dt)+pointer)
+        let intent = min(1,max(0,(travel-2.5)/3.4))
         let distance = walking ? plane+(advance-plane)*intent:0
         // The head leads a turn. Let the paws take a small lateral step
         // along the true floor path without twisting the face or the spine.
@@ -111,28 +132,38 @@ struct GroundTrack {
             crossStep += (max(-0.43,min(0.43,cross))*intent-crossStep)*(1-exp(-dt*16))
         }
         tr.crossStep = crossStep
-        let speed = min(750,distance/dt)
-        pace += (speed-pace)*(1-exp(-dt*17))
+        pace += (min(750,distance/dt)-pace)*(1-exp(-dt*15))
         // Require sustained movement before taking full steps. Four-point
         // corrections stay quiet even when the chosen pal is very small.
-        let drive = min(1,pace/70)*intent
+        let drive = min(1,speed/(max(0.60,scale)*62))*intent
         effort += (drive-effort)*(1-exp(-dt*(drive>effort ? 24:20)))
-        tr.weight = max(tr.weight,effort)
+        tr.weight = max(min(tr.weight,0.28),effort)
         let compact = pal.id == "biscuit" || pal.id == "puddle"
         let short = ["dex-133","shiba-1","otter-1"].contains(pal.id)
         let span:Double = compact ? 26 : short ? 28:32
         let sprint:Double = compact ? 54 : short ? 68:84
-        let blend = min(1,max(0,(pace-78)/(compact ? 95:135)))
-        run += (blend*intent-run)*(1-exp(-dt*19))
-        // Build up stride length before increasing cadence. At flick speeds
-        // use a readable bound instead of spinning feet faster than the eye.
-        let stride = (span+(sprint-span)*run)*min(1,tr.weight*1.55)
-        let delta = min(distance/max(0.12*span,stride),dt*(3.7+0.75*run))
-        cycle = (cycle+delta).truncatingRemainder(dividingBy:1)
+        run = min(1,max(0,run + dt*(sprinting ? 4.2:-4.8)))
+        let mix = run*run*(3-2*run)
+        // Start with short steps, then quicken the walk before breaking
+        // into a bound. The camera compresses depth, so depth travel can
+        // use a longer stride without throwing paws out to either side.
+        let quick = min(1,speed/230)
+        let walkHz = 0.96 + 2.23*pow(quick,0.82) + (compact ? 0.12:0)
+        let runHz = 3.28 + min(0.88,max(0,speed-230)/340)
+        let rhythm = walkHz+(runHz-walkHz)*mix
+        let depthShare = min(1,max(0,(pace*scale/max(1,speed)-1)/1.7))
+        let reach = span*1.55+(72-span*1.55)*depthShare
+        let maximum = reach+(sprint-reach)*mix
+        let stride = min(maximum*min(1,tr.weight*1.55),pace/rhythm)
+        let limit = 1.3 + 2.1*pow(quick,0.38)
+        let minimum = min(limit,pace/max(0.42*span,stride))
+        let target = max(minimum,rhythm)*min(1,speed/20)
+        cadence += ((walking ? target:0)-cadence)*(1-exp(-dt*22))
+        cycle = (cycle+dt*cadence).truncatingRemainder(dividingBy:1)
         tr.cycle = cycle
-        tr.groundCycle = stride
-        if compact && pose.action == .walk && run>0.66 { pose.action = .run }
-        tr.fast = run
+        length += (stride-length)*(1-exp(-dt*(walking ? 16:27)))
+        tr.groundCycle = length
+        tr.fast = mix
         pose.travel = tr
     }
 }

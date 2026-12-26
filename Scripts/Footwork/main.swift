@@ -17,7 +17,10 @@ func easePreview(_ v:Double)->Double { let x=max(0,min(1,v)); return x*x*(3-2*x)
 for frame in 0..<1020 {
     autoreleasepool {
         let t=Double(frame)/60
-        var speed = (64*easePreview((t-0.2)/0.55)+201*easePreview((t-3)/0.75))*(1-easePreview((t-4.6)/0.7))
+        let stroll = 57*easePreview((t-0.18)/0.55)
+        let brisk = 95*easePreview((t-1.42)/0.83)
+        let sprint = 139*easePreview((t-3.0)/0.52)
+        var speed = (stroll+brisk+sprint)*(1-easePreview((t-4.6)/0.7))
         speed += (-73*easePreview((t-5.4)/0.48))*(1-easePreview((t-7)/0.32))
         speed += 105*easePreview((t-7.67)/0.46)*(1-easePreview((t-9.6)/0.4))
         pos.x+=speed/60
@@ -35,7 +38,7 @@ for frame in 0..<1020 {
         reach=min(1,max(0,reach+(tapping ? 15:menu ? 7.8:-6.6)/60))
         c.setFillColor(p.color("FFFFFF"))
         c.fill(CGRect(x:0,y:0,width:width,height:54))
-        let name=t<3 ? "Walk":t<5.4 ? "Run and settle":t<7.6 ? "Turn":t<10.28 ? "Roll the yarn":t<11.55 ? "Menu hover and tap":t<12.36 ? "Volume · 56%":t<13.16 ? "Muted":t<14.66 ? "Volume · 91%":"Gentle shake"
+        let name=t<1.62 ? "Walk":t<3.42 ? "Brisk walk":t<5.4 ? "Sprint and settle":t<7.6 ? "Turn":t<10.28 ? "Roll the yarn":t<11.55 ? "Menu hover and tap":t<12.36 ? "Volume · 56%":t<13.16 ? "Muted":t<14.66 ? "Volume · 91%":"Gentle shake"
         title(name,896,12,23)
         for (i,pal) in catalog.enumerated() {
             let x=i%7*256, y=54+i/7*300

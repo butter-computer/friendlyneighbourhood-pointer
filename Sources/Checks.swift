@@ -206,6 +206,7 @@ func validate(_ list:[Pal],samples:Int,eachDirection:Bool = false, directions:In
 
 func checkStrides() {
     checkDesktopMovement()
+    checkGaitChanges()
     for gait in Gait.allCases {
         for run in [0.0,1.0] {
             for front in [false,true] {
@@ -415,4 +416,61 @@ private func checkDesktopMovement() {
     let muted = drag.frame(3.35,CGPoint(x:50,y:40),held:false)
     precondition(muted.outputLevel == 0 && muted.volumePhase != nil)
     print("Checked \(plants) stance intervals, menu fit, two-paw grip, yarn reversal and deferred volume")
+}
+
+// Replay the same screen-space paths at different display rates. Neither
+// foreshortening nor packets arriving in batches should choose the gait.
+private func checkGaitChanges() {
+    let screen = CGRect(x:0,y:0,width:3000,height:1600)
+    var count = 0
+    for fps in [30,60,120] {
+        let dt = 1.0/Double(fps)
+        for pal in catalog {
+            for scale in [0.28,0.5,1.0] {
+                for path in 0...4 {
+                    let motion = Motion()
+                    var track = GroundTrack(), tracking = PointerTracking()
+                    var point = CGPoint(x:500,y:710)
+                    var last = 0.0, changes = 0, running = false, phase = 0.0
+                    var rates = [Double]()
+                    for i in 0..<4*fps {
+                        let t = Double(i)*dt
+                        switch path {
+                        case 0: point = CGPoint(x:500+30*cos(t*3),y:710+30*sin(t*3))
+                        case 1: if i%(fps/15)==0 { point.x += 6 }
+                        case 2: point.x += (143+58*sin(19*t))*dt
+                        case 3: point.x += (t<1 || t>=3 ? 72:325)*dt
+                        default: point.x += [40.0,90,150,210][i/fps]*dt
+                        }
+                        let shown = tracking.update(point,t)
+                        var a = motion.frame(t,point,held:false,scale:scale)
+                        let anchor = PointerAnchor(shown,screen,scale,pal:pal,movement:tracking.movement,pose:a)
+                        track.apply(&a,anchor,scale:scale,pal:pal)
+                        let travel = a.travel!
+                        if (i>0 && a.action == .run) != running {
+                            changes += 1
+                            running.toggle()
+                        }
+                        precondition(abs(travel.fast-last)<7.3*dt)
+                        if path != 3 { precondition(travel.fast == 0) }
+                        if path == 3 && t>1.6 && t<3 { precondition(travel.fast == 1) }
+                        let rate = (travel.cycle-phase+1).truncatingRemainder(dividingBy:1)/dt
+                        precondition(rate<4.22)
+                        if path == 1 && t>1 { precondition(rate>1 && rate<3.7) }
+                        if path == 4 && i%fps == fps-1 { rates.append(rate) }
+                        phase = travel.cycle
+                        last = travel.fast
+                    }
+                    if path == 4 {
+                        for (slow,quick) in zip(rates,rates.dropFirst()) {
+                            precondition(quick > slow+0.06,"Walk failed to quicken for \(pal.id) at \(scale) • \(rates)")
+                        }
+                    }
+                    precondition(changes == (path == 3 ? 2:0) && last == 0)
+                    count += 1
+                }
+            }
+        }
+    }
+    print("Gait stability passed on \(count) circle, burst, uneven walk, sprint and acceleration traces")
 }
