@@ -1,5 +1,5 @@
 import { Motion, clamp, damp, loop } from './motion.js'
-import { RollClock, Pinwheel, tapDuration, tapFrame, reachFrame } from './gestures.js?v=pets3'
+import { RollClock, Pinwheel, tapDuration, tapFrame, reachFrame } from './gestures.js?v=cat1'
 
 // [first row, frame count, duration in ms, extent in model points]
 const rest = {
@@ -18,7 +18,7 @@ const point = (e) => ({ x: e.clientX, y: e.clientY })
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
 const interactive = 'a,button:not(.toy),blockquote,dialog'
 
-export function playground(arena, switchPhoto) {
+export function playground(arena, pal) {
   const $ = (s) => document.querySelector(s)
   const dialog = $('dialog'),
     canvas = $('.pal'),
@@ -27,9 +27,8 @@ export function playground(arena, switchPhoto) {
   const wheel = new Pinwheel()
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   let reach = 0
-  let pal,
-    files,
-    stamp = '',
+  const files = {}
+  let stamp = '',
     motion = new Motion()
   let w,
     h,
@@ -67,66 +66,28 @@ export function playground(arena, switchPhoto) {
     schedule()
   }
 
-  // Ignore stale decodes when the pal changes quickly. Keep only the
-  // selected pal's sheets, and just its resting poses in reduced motion.
-  function prepare(id, key) {
+  function load(key) {
+    if (key in files) return
     const image = new Image()
     image.decoding = 'async'
-    const version = '?v=pets3'
-    image.src = `./assets/pals/${id}-${key}.webp${version}`
-    return image
-  }
-  function load(key, prepared) {
-    if (key in files) return
-    const group = files
-    const image = prepared || prepare(pal.id, key)
-    group[key] = null
+    image.src = `./assets/pals/${pal.id}-${key}.webp?v=cat1`
+    files[key] = null
     image
       .decode()
       .then(() => {
-        if (group !== files) return
-        group[key] = image
+        files[key] = image
         stamp = ''
         schedule()
       })
       .catch(() => {
-        if (group === files)
-          $('#notice').textContent = 'Animation unavailable. Try selecting this pal again.'
+        $('#notice').textContent = 'Animation unavailable. Try refreshing the page.'
       })
   }
   function loadMotion() {
     if (!reduced.matches) for (const key of ['walk', 'tap', 'grip', 'run', 'roll']) load(key)
   }
-  // Use the visible portrait until the new pal's full sheet is decoded,
-  // so a fast drop never leaves the old pal holding its file.
-  const portraits = new Image()
-  portraits.src = './assets/pals/picker.webp?v=pets3'
-  let pendingPhoto
-  function select(member, index) {
-    if (pal === member) return
-    anchored = false
-    reach = 0
-    pal = member
-    if (portraits.naturalWidth) {
-      const cell = portraits.naturalHeight
-      const span = (canvas.width * 103) / 164,
-        edge = (canvas.width - span) / 2
-      ctx.resetTransform()
-      ctx.clearRect(0, 0, canvas.width, canvas.height)
-      ctx.drawImage(portraits, index * cell, 0, cell, cell, edge, edge, span, span)
-    }
-    files = {}
-    action = null
-    trail = []
-    lastInput = time()
-    if (active && !reduced.matches) {
-      canvas.classList.remove('change')
-      requestAnimationFrame(() => canvas.classList.add('change'))
-    }
-    load('rest', pendingPhoto?.id === member.id ? pendingPhoto.image : null)
-    pendingPhoto = null
-    loadMotion()
-  }
+  load('rest')
+  loadMotion()
   function draw(key, row, frame, extent, flip) {
     if (!files[key]) {
       key = 'rest'
@@ -152,7 +113,7 @@ export function playground(arena, switchPhoto) {
     const t = time()
     if (arena.hidden || reduced.matches) return
     if (!active) {
-      const slot = $('.photo[aria-pressed=true]').getBoundingClientRect()
+      const slot = $('.photo').getBoundingClientRect()
       track({ x: slot.right + 10, y: slot.top + slot.height * 0.6 }, false)
     }
     if (kind === 'roll') {
@@ -204,12 +165,11 @@ export function playground(arena, switchPhoto) {
     if (drag && down?.toy) down.toy.classList.toggle('carrying', !reduced.matches && !!files.grip)
     const held = down && !drag && t - down.t > 350
     const still = t - lastInput
-    const compact = pal.id === 'puddle'
     const lock = !!((down && !drag) || (action && !drag))
     // Let a hover finish the current turn without steering back to rest
     // under a paw that is still planted on a control.
     const home = hovering || reach > 0 ? motion.heading : target.x < 64 ? -0.52 : 0.52
-    motion.step(dt, dx, dy, home, lock, compact)
+    motion.step(dt, dx, dy, home, lock, false)
     const flip = motion.mirror
     const fraction = motion.angle
     const view = Math.round(fraction * 12)
@@ -301,7 +261,7 @@ export function playground(arena, switchPhoto) {
       (2.64 + 0.5 * clamp((80 - (w - target.x) / scale) / 70, 0, 1)) * upper * upper * (3 - 2 * upper)
     const c = Math.cos(angleOffset),
       s = Math.sin(angleOffset)
-    const slide = reduced.matches || drag ? 0 : action?.roll?.slide ?? 0
+    const slide = reduced.matches || drag ? 0 : (action?.roll?.slide ?? 0)
     const cx = target.x - scale * ((offsetX - slide) * c - offsetY * s)
     const cy = target.y - scale * (offsetY * c + (offsetX - slide) * s)
     const half = canvas.width / 2
@@ -432,7 +392,7 @@ export function playground(arena, switchPhoto) {
   }
   function leave() {
     if (down) return
-    canvas.classList.remove('tracking', 'change')
+    canvas.classList.remove('tracking')
     reach = 0
     active = hovering = onPortrait = anchored = false
     action = null
@@ -449,13 +409,12 @@ export function playground(arena, switchPhoto) {
       e.type === 'pointerup' && e.clientX >= 0 && e.clientY >= 0 && e.clientX < w && e.clientY < h
     const petted = dropped && !drag && !toy && time() - t >= 1100 && !reduced.matches
     if (petted) show('love')
-    if (dropped && toy?.dataset.photo) switchPhoto(toy)
+    if (dropped && toy?.dataset.photo) show('love')
     if (toy && drag) {
       if (dropped && !toy.dataset.photo) place(toy, e.pageX, e.pageY, r)
       toy.style.transform = ''
       toy.classList.remove('held', 'carrying')
     }
-    pendingPhoto = null
     if (petted && e.pointerType === 'touch') {
       const reaction = action
       setTimeout(() => {
@@ -473,12 +432,6 @@ export function playground(arena, switchPhoto) {
     // dialogs, selection, keyboard focus and form controls native.
     if (!control && e.button === 0) {
       down = { id: e.pointerId, ...pt, t: time(), toy, r: toy?.offsetWidth / 2 }
-      if (toy?.dataset.photo) {
-        const id = toy.dataset.photo
-        const image = prepare(id, 'rest')
-        pendingPhoto = { id, image }
-        image.decode().catch(() => {})
-      }
       e.target.setPointerCapture(e.pointerId)
     }
     onPortrait = !!toy?.dataset.photo
@@ -574,12 +527,11 @@ export function playground(arena, switchPhoto) {
       down.toy.classList.remove('held', 'carrying')
       down.toy.style.transform = ''
     }
-    pendingPhoto = null
     down = null
     leave()
   })
   window.addEventListener('resize', resize)
   new ResizeObserver(resize).observe(arena)
   resize()
-  return { show, select, leave }
+  return { show }
 }

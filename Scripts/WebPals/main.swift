@@ -25,16 +25,7 @@ func sheet(_ pal: Pal, _ suffix: String, _ side: Int, _ columns: Int, _ rows: In
     }
 }
 
-let webPals = catalog
-let headliners = ["soot","puddle","dex-092","dex-133"]
 let perchesOnly = CommandLine.arguments.contains("--perches-only")
-if !perchesOnly {
-    writePNG(bitmap(144*webPals.count,144) { pen in
-        for (i,pal) in webPals.enumerated() {
-            draw(pal,pen,.sample(.idle,0.22,angle:0.34),i*144,0,144,103)
-        }
-    },out+"/picker.png")
-}
 
 // Static gesture timelines match Action.duration. The browser chooses the
 // frame from elapsed time, independently of the display refresh rate.
@@ -66,6 +57,7 @@ func demo(_ pal:Pal,_ row:Int,_ u:Double) -> Pose {
     }
 }
 if proof {
+    let webPals = catalog
     func caption(_ text:String,_ x:Int,_ y:Int,_ size:Double) {
         let attrs:[NSAttributedString.Key:Any] = [.font:NSFont.systemFont(ofSize:size,weight:.semibold),.foregroundColor:NSColor(calibratedRed:0.15,green:0.13,blue:0.18,alpha:1)]
         let label = NSAttributedString(string:text,attributes:attrs)
@@ -103,7 +95,7 @@ if proof {
     }
     exit(0)
 }
-for pal in webPals {
+for pal in catalog where pal.id == "soot" {
     let screen = CGRect(x:0,y:0,width:1000,height:1000)
     let point = CGPoint(x:500,y:500)
     func anchor(_ pose: Pose) -> PointerAnchor {
@@ -134,57 +126,27 @@ for pal in webPals {
     members.append(["id":pal.id,"name":pal.name,"toy":pal.toy.label,"paws":paws])
     if !perchesOnly {
         writePNG(bitmap(112,112) { p in p.group(56,56,0,4.3,4.3) { pal.toy.draw(p) } },out+"/"+pal.id+"-toy.png")
-        sheet(pal,"demo",180,16,panels.count*2) { x,y in
-            let row = y/2
-            let phase = Double(y%2*16+x)/32
-            return (demo(pal,row,phase),row==4 ? 152:126)
-        }
     }
-    // Each pal demonstrates a different interaction above the wordmark.
-    // Sample a whole number of cycles so the last stride flows into the first.
-    if headliners.contains(pal.id) {
-        func perch(_ u: Double) -> (Pose,Double) {
-            switch pal.id {
-            case "soot":
-                let t = u*3
-                var keys = KeyBeats()
-                for strike in [0.03,0.25,0.46,0.68,1.03,1.22,1.83,2.05,2.27,2.5] where strike<=t {
-                    keys.strike(strike)
-                }
-                return (keys.pose(t,pal,1,clock:1.65-1.5*cos(2 * .pi*u)),114)
-            case "puddle":
-                return (grip(4,u,true),114)
-            case "dex-092":
-                // One uninterrupted rotation with a soft change of speed
-                // across the seam. Keep the first and last velocities equal.
-                let turn = u - 0.46*sin(2 * .pi*u)/(2 * .pi)
-                return (.sample(.scroll,turn,angle:FloorRoll.heading),136)
-            case "dex-133":
-                // Integrate speed over the loop instead of resetting phase when
-                // the gait changes. Four steps, with the sprint in the middle.
-                let phase = 2 * Double.pi * u
-                let stride = 4*u - 1.5*sin(phase)/(2 * .pi)
-                let blend = (1-cos(phase))*0.5
-                var a = Pose.sample(.walk,u,angle:0.90)
-                a.travel = Travel(cycle:stride.truncatingRemainder(dividingBy:1),
-                                  weight:1,fast:blend,extensionPhase:blend)
-                return (a,136)
-            default: fatalError("Missing wordmark animation for " + pal.id)
-            }
+    func perch(_ u: Double) -> (Pose,Double) {
+        let t = u*3
+        var keys = KeyBeats()
+        for strike in [0.03,0.25,0.46,0.68,1.03,1.22,1.83,2.05,2.27,2.5] where strike<=t {
+            keys.strike(strike)
         }
-        sheet(pal, "perch", 256, 8, 8) { x, y in
-            perch(Double(y*8+x)/64)
-        }
-        // Check the virtual endpoint, without storing a duplicate frame.
-        func endpoint(_ u:Double) -> Data {
-            let (sample,extent) = perch(u)
-            return bitmap(256,256) { draw(pal,$0,sample,0,0,256,extent) }.dataProvider!.data! as Data
-        }
-        let start = endpoint(0), end = endpoint(1)
-        let error = zip(start,end).reduce(0) { $0 + abs(Int($1.0)-Int($1.1)) }
-        print("Loop seam",pal.name,error)
-        precondition(error < 256*4, "Wordmark loop jumps for "+pal.name)
+        return (keys.pose(t,pal,1,clock:1.65-1.5*cos(2 * .pi*u)),114)
     }
+    sheet(pal, "perch", 256, 8, 8) { x, y in
+        perch(Double(y*8+x)/64)
+    }
+    // Check the virtual endpoint, without storing a duplicate frame.
+    func endpoint(_ u:Double) -> Data {
+        let (sample,extent) = perch(u)
+        return bitmap(256,256) { draw(pal,$0,sample,0,0,256,extent) }.dataProvider!.data! as Data
+    }
+    let start = endpoint(0), end = endpoint(1)
+    let error = zip(start,end).reduce(0) { $0 + abs(Int($1.0)-Int($1.1)) }
+    print("Loop seam",pal.name,error)
+    precondition(error < 256*4, "Wordmark loop jumps for "+pal.name)
     if perchesOnly { continue }
     sheet(pal, "walk", 120, 32, 20) { x, y in
         if y == 19 { return (.sample(.idle,0.22,angle:Double(min(x,18)) * .pi/18),132) }

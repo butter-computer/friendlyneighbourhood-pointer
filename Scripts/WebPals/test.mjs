@@ -1,18 +1,16 @@
 import assert from 'node:assert/strict'
-import { readFileSync, statSync } from 'node:fs'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { RollClock, Pinwheel, tapDuration, tapFrame, reachFrame } from '../../Site/gestures.js'
-import { TypingTempo, demos } from '../../Site/demos.js'
+import { TypingTempo } from '../../Site/demos.js'
 import { Motion, loop } from '../../Site/motion.js'
 
 const assets = new URL('../../Site/assets/pals/', import.meta.url)
 const pals = JSON.parse(readFileSync(new URL('pals.json', assets)))
 assert.deepEqual(
-  pals.map((p) => p.id),
-  ['dex-133', 'bunny-2', 'soot', 'snow', 'puddle', 'clover', 'biscuit', 'dex-092', 'shiba-1'],
+  pals.map((p) => [p.id, p.name, p.toy]),
+  [['soot', 'Black Cat', 'yarn']],
 )
-assert.equal(pals.find((p) => p.id === 'puddle').toy, 'beach ball')
-assert.equal(pals.find((p) => p.id === 'dex-092').toy, 'moon')
-assert.equal(new Set(pals.map((p) => p.toy)).size, 9)
+assert.ok(readdirSync(assets).every((file) => file === 'pals.json' || file.startsWith('soot-')))
 for (const { id, paws } of pals) {
   function dimensions(name, width, height) {
     const sheet = readFileSync(new URL(id + '-' + name + '.webp', assets))
@@ -21,8 +19,7 @@ for (const { id, paws } of pals) {
     assert.equal(1 + (size & 0x3fff), width)
     assert.equal(1 + ((size >>> 14) & 0x3fff), height)
   }
-  if (['soot', 'puddle', 'dex-092', 'dex-133'].includes(id)) dimensions('perch', 2048, 2048)
-  dimensions('demo', 16 * 180, 2 * 180 * demos.length)
+  dimensions('perch', 2048, 2048)
   dimensions('toy', 112, 112)
   dimensions('roll', 32 * 124, 16 * 124)
   assert.equal(paws.length, 13)
@@ -137,5 +134,5 @@ const circle = Array.from({ length: 65 }, (_, i) => ({
 assert.ok(loop([{ x: 110, y: 200, t: -40 }, ...circle]))
 assert.ok(!loop(circle.map((p) => ({ ...p, x: 0 }))))
 console.log(
-  'Nine pets and toys, six demo actions, typing tempo, contacts, pinwheel, click frames, gestures, and motion traces at 30–144 Hz passed.',
+  'Black Cat, yarn, typing tempo, contacts, pinwheel, click frames, gestures, and motion traces at 30–144 Hz passed.',
 )

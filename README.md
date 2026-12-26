@@ -36,9 +36,9 @@ The installer builds from source, runs the checks and opens `~/Applications/Poin
 
 ## Meet the pets
 
-[Try all nine pets](https://butter-computer.github.io/friendlyneighbourhood-pointer/#pets) and choose Drag, Type, Roll, Nap, Hearts or Wave. Type a few letters to set the pace, or choose a pet to take it back to the playground.
+[Play with Black Cat](https://butter-computer.github.io/friendlyneighbourhood-pointer/). Type a few letters to set the pace, drag the yarn or scroll to roll. The Mac app includes all nine pets.
 
-[![All nine pets showing their toys, typing, rolling, napping, sending hearts and waving](Docs/Media/pals.png)](https://butter-computer.github.io/friendlyneighbourhood-pointer/#pets)
+![All nine Mac pets showing their toys, typing, rolling, napping, sending hearts and waving](Docs/Media/pals.png)
 
 ## Reactions
 
